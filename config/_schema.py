@@ -199,13 +199,24 @@ def _parse_time_delta(value: object) -> object:
         )
         raise ValueError(INVALID_TIME_DELTA_MESSAGE)
 
-    return datetime.timedelta(
-        **{
-            time_resolution_name: float(raw_time_resolution_value)
-            for time_resolution_name, raw_time_resolution_value in match.groupdict().items()
-            if raw_time_resolution_value
-        }
-    )
+    overflow_error: OverflowError
+    try:
+        return datetime.timedelta(
+            **{
+                time_resolution_name: float(raw_time_resolution_value)
+                for time_resolution_name, raw_time_resolution_value in (
+                    match.groupdict().items()
+                )
+                if raw_time_resolution_value
+            }
+        )
+    except OverflowError as overflow_error:
+        # NOTE: Converted to a `ValueError` for the same reason as above: Pydantic would
+        # otherwise let the `OverflowError` propagate uncaught & abandon the whole reload.
+        TOO_LONG_TIME_DELTA_MESSAGE: str = (
+            "Value should be a delay/interval short enough to be held as a length of time"
+        )
+        raise ValueError(TOO_LONG_TIME_DELTA_MESSAGE) from overflow_error
 
 
 def _ensure_positive_time_delta(value: datetime.timedelta) -> datetime.timedelta:
@@ -305,7 +316,6 @@ class _BaseSettingsSchema(BaseModel):
 
     model_config = ConfigDict(
         alias_generator=_to_kebab_case,
-        populate_by_name=True,
         extra="forbid",
         frozen=True,
         # NOTE: Pydantic's default regex engine is Rust's, which rejects Python-only anchors

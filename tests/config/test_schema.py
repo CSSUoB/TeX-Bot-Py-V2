@@ -65,6 +65,19 @@ class TestRequiredSettings:
             SettingsSchema.model_validate(_config(**{"not-a-real-setting": True}))
 
     @staticmethod
+    def test_setting_written_with_underscores_is_rejected() -> None:
+        """
+        Test that a setting written with underscores, rather than hyphens, is rejected.
+
+        Every "/config" command finds a setting by its hyphenated name, so a setting
+        written with underscores could be loaded, but never viewed or changed from Discord.
+        """
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+            SettingsSchema.model_validate(
+                _config(commands={"ping": {"easter_egg_probability": 0.5}})
+            )
+
+    @staticmethod
     def test_every_optional_section_may_be_omitted() -> None:
         """Test that omitting every optional section still produces usable defaults."""
         settings: SettingsSchema = SettingsSchema.model_validate(_config())
@@ -150,6 +163,27 @@ class TestDurationParsing:
         with pytest.raises(ValidationError):
             SettingsSchema.model_validate(
                 _config(commands={"strike": {"timeout-duration": raw_duration}})
+            )
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        "raw_duration",
+        (
+            "9999999999w",
+            "999999999d24h",  # NOTE: Each part fits, but their total does not
+            f"{'9' * 400}s",  # NOTE: So many digits that it is read as infinity
+        ),
+    )
+    def test_too_long_durations_are_rejected(raw_duration: str) -> None:
+        """
+        Test that a duration too long to be held as a length of time is rejected.
+
+        A setting with no upper limit of its own is used, so that the rejection can only
+        come from the duration parser itself.
+        """
+        with pytest.raises(ValidationError, match="short enough to be held"):
+            SettingsSchema.model_validate(
+                _config(reminders={"send-introduction-reminders": {"delay": raw_duration}})
             )
 
     @staticmethod
