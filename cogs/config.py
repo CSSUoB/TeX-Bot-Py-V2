@@ -223,11 +223,10 @@ class ConfigCommandsCog(TeXBotBaseCog):
             f"{_format_settings_list(changed_settings)}"
         )
 
-        if restart_required_settings:
-            response_message += (
-                f"{_format_restart_required_warning(restart_required_settings)}\n"
-                "Every other change above has already been applied."
-            )
+        response_message += _format_restart_required_warning(restart_required_settings)
+
+        if restart_required_settings and changed_settings - restart_required_settings:
+            response_message += "\nEvery other change above has already been applied."
 
         await ctx.respond(response_message, ephemeral=True)
 

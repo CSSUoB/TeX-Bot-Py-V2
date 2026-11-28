@@ -170,6 +170,22 @@ class TestRestartRequiredWarning:
 
         assert "must be restarted" in RESPONSES[0]
         assert "`discord:main-guild-id`" in RESPONSES[0]
+        assert "Every other change" not in RESPONSES[0]
+
+    @staticmethod
+    def test_other_changes_are_reported_as_applied_alongside_restart_settings(
+        run_config_reload: ConfigReloadRunner,
+    ) -> None:
+        """Test that a reload also changing other settings says those were applied."""
+        run_config_reload(MINIMAL_CONFIG)
+
+        RESPONSES: Final[Sequence[str]] = run_config_reload(
+            MINIMAL_CONFIG.replace("1234567890123456789", "9876543210987654321")
+            + "logging:\n  console:\n    log-level: DEBUG\n"
+        )
+
+        assert "must be restarted" in RESPONSES[0]
+        assert "Every other change above has already been applied." in RESPONSES[0]
 
     @staticmethod
     def test_a_setting_applied_immediately_is_not_called_out(
@@ -183,6 +199,7 @@ class TestRestartRequiredWarning:
         )
 
         assert "must be restarted" not in RESPONSES[0]
+        assert "Every other change" not in RESPONSES[0]
 
 
 class TestSettingsAwaitingRestart:
