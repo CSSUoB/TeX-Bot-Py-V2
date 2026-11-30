@@ -29,17 +29,17 @@ jobs:
                 PR_REPO: ${{ github.repository }}
                 PR_URL: ${{ github.event.pull_request.html_url }}
               name: Remove lifecycle labels from closed PR
-              run: |
-                  set -euo pipefail
+              run: |-
+                set -euo pipefail
 
-                  labels=("awaiting committee review")
-                  if [ "$EVENT_ACTION" = "closed" ]; then
-                      labels+=("sync" "conflict")
-                  fi
+                labels=("awaiting committee review")
+                if [ "$EVENT_ACTION" = "closed" ]; then
+                    labels+=("sync" "conflict")
+                fi
 
-                  args=()
-                  for label in "${labels[@]}"; do
-                      args+=(--remove-label "$label")
-                  done
+                args=()
+                for label in "${labels[@]}"; do
+                    args+=(--remove-label "$label")
+                done
 
-                  gh pr edit "$PR_URL" "${args[@]}" --repo "$PR_REPO"
+                gh pr edit "$PR_URL" "${args[@]}" --repo "$PR_REPO"
