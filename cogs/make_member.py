@@ -23,7 +23,7 @@ from utils import CommandChecks, TeXBotBaseCog
 lazy from db.core.models import GroupMadeMember
 lazy from exceptions import ApplicantRoleDoesNotExistError, GuestRoleDoesNotExistError
 lazy from exceptions.base import BaseErrorWithErrorCode
-lazy from utils import TeXBot, TeXBotApplicationContext
+lazy from utils import TeXBotApplicationContext
 lazy from utils.msl import fetch_community_group_members_count, is_id_a_community_group_member
 
 logger: Final[Logger] = logging.getLogger("TeX-Bot")
@@ -100,9 +100,11 @@ class MakeMemberBaseCog(TeXBotBaseCog):
             return (
                 MakeMemberStatus.INFO,
                 (
-                    ":information_source: This student ID has already been used. "
-                    "Please contact a committee member if you think this is a mistake."
-                    " :information_source:"
+                    ":information_source: No changes made. "
+                    f"This {self.bot.group_member_id_type} ID has already been used. "
+                    f"Please contact a {
+                        await self.bot.get_mention_string(self.bot.committee_role)
+                    } member if you think this is a mistake. :information_source:"
                 ),
             )
 
@@ -111,13 +113,14 @@ class MakeMemberBaseCog(TeXBotBaseCog):
                 MakeMemberStatus.INFO,
                 (
                     f"You must be a member of {self.bot.group_full_name} "
-                    "to use this command.\n"
-                    f"The provided {_GROUP_MEMBER_ID_ARGUMENT_NAME} must match "
+                    'to get the "Member" role.\n'
+                    f"The provided {_GROUP_MEMBER_ID_ARGUMENT_DESCRIPTIVE_NAME} must match "
                     f"the {self.bot.group_member_id_type} ID "
                     f"that you purchased your {self.bot.group_short_name} membership with."
                 ),
             )
 
+        # NOTE: The "Member" role must be added to the user **before** the "Guest" role to ensure that the welcome message does not include the suggestion to purchase membership
         await discord_member.add_roles(
             member_role, reason=f"{discord_member} used TeX-Bot to become a member"
         )
@@ -141,7 +144,8 @@ class MakeMemberBaseCog(TeXBotBaseCog):
             guest_role: discord.Role = await self.bot.guest_role
         except GuestRoleDoesNotExistError:
             logger.warning(
-                '"/make-member" command used but the "Guest" role does not exist. '
+                '"/make-member" command or "Verify" button used '
+                'but the "Guest" role does not exist. '
                 'Some user\'s may now have the "Member" role without the "Guest" role. '
                 'Use the "/ensure-members-inducted" command to fix this issue.'
             )
@@ -149,7 +153,7 @@ class MakeMemberBaseCog(TeXBotBaseCog):
             if guest_role not in discord_member.roles:
                 await discord_member.add_roles(
                     guest_role,
-                    reason=f"{discord_member} used TeX-Bot to become a member.",
+                    reason=f"{discord_member} used TeX-Bot to become a member",
                 )
 
         try:
@@ -160,10 +164,10 @@ class MakeMemberBaseCog(TeXBotBaseCog):
             if applicant_role in discord_member.roles:
                 await discord_member.remove_roles(
                     applicant_role,
-                    reason=f"{discord_member} used TeX-Bot to become a member.",
+                    reason=f"{discord_member} used TeX-Bot to become a member",
                 )
 
-        return MakeMemberStatus.SUCCESS, ":information_source: Successfully made you a member!"
+        return MakeMemberStatus.SUCCESS, "Successfully made you a member!"
 
 
 class MakeMemberCommandCog(MakeMemberBaseCog):
@@ -251,12 +255,12 @@ class MakeMemberModal(Modal):
     """A Modal containing an input field for users to enter their student ID."""
 
     @override
-    def __init__(self, bot: TeXBot) -> None:
-        super().__init__(title="Make Member Modal")
-        self.bot: TeXBot = bot
+    def __init__(self, cog: MakeMemberBaseCog) -> None:
+        super().__init__(title="Verify membership")
+        self.cog: MakeMemberBaseCog = cog
         self.add_item(
             discord.ui.InputText(
-                label="Student ID",
+                label=_GROUP_MEMBER_ID_ARGUMENT_DESCRIPTIVE_NAME,
                 min_length=7,
                 max_length=7,
                 required=True,
@@ -269,7 +273,8 @@ class MakeMemberModal(Modal):
         raw_student_id: str | None = self.children[0].value
         if not raw_student_id:
             await interaction.response.send_message(
-                content="Invalid Student ID.", ephemeral=True
+                content=f"Invalid {_GROUP_MEMBER_ID_ARGUMENT_DESCRIPTIVE_NAME}.",
+                ephemeral=True,
             )
             return
 
@@ -278,7 +283,7 @@ class MakeMemberModal(Modal):
                 content="Something went wrong, contact a committee member if this persists.",
                 ephemeral=True,
             )
-            logger.debug(
+            logger.warning(
                 "Interaction user was unexpectedly None in MakeMemberModal. Interaction: %s",
                 interaction.data,
             )
@@ -286,21 +291,7 @@ class MakeMemberModal(Modal):
 
         await interaction.response.defer(ephemeral=True)
 
-        cog: discord.Cog | None = self.bot.get_cog("MakeMemberCommandCog")
-        if not cog or not isinstance(cog, MakeMemberCommandCog):
-            await interaction.followup.send(
-                content="Something went wrong, contact a committee member if this persists.",
-                ephemeral=True,
-            )
-            logger.error(
-                "MakeMemberModal could not find MakeMemberCommandCog in bot's cogs. "
-                "Make sure MakeMemberCommandCog is loaded. "
-                "Current cogs: %s",
-                list(self.bot.cogs.keys()),
-            )
-            return
-
-        _, message = await cog.perform_make_member(
+        _, message = await self.cog.perform_make_member(
             user=interaction.user, raw_group_member_id=raw_student_id
         )
 
@@ -321,7 +312,7 @@ class MakeMemberModal(Modal):
             error_code = error.ERROR_CODE
 
         await TeXBotBaseCog.send_error(
-            self.bot,
+            self.cog.bot,
             interaction,
             interaction_name="make_member",
             error_code=error_code,
@@ -333,9 +324,9 @@ class OpenMemberVerificationModalView(View):
     """A View containing a button to open a new member verification modal."""
 
     @override
-    def __init__(self, bot: TeXBot) -> None:
+    def __init__(self, cog: MakeMemberBaseCog) -> None:
         super().__init__(timeout=None)
-        self.bot: TeXBot = bot
+        self.cog: MakeMemberBaseCog = cog
 
     @discord.ui.button(
         label="Verify", style=discord.ButtonStyle.primary, custom_id="verify_new_member"
@@ -345,25 +336,16 @@ class OpenMemberVerificationModalView(View):
         _: discord.ui.Button[OpenMemberVerificationModalView],
         interaction: discord.Interaction,
     ) -> None:
-        await interaction.response.send_modal(MakeMemberModal(bot=self.bot))
+        await interaction.response.send_modal(MakeMemberModal(cog=self.cog))
 
 
 class MakeMemberModalCommandCog(MakeMemberBaseCog):
-    """Cog class that defines the "/send-make-member-modal" command and its call-back method."""  # noqa: W505, E501
+    """Cog class that defines the "/send-make-member-modal" command."""
 
     @TeXBotBaseCog.listener()
     async def on_ready(self) -> None:
-        """Add OpenMemberVerifyModalView to the bot's list of permanent views."""
-        self.bot.add_view(OpenMemberVerificationModalView(bot=self.bot))
-
-    async def _open_make_new_member_modal(
-        self,
-        button_callback_channel: discord.TextChannel,
-    ) -> None:
-        await button_callback_channel.send(
-            content="Click below to verify membership!",
-            view=OpenMemberVerificationModalView(bot=self.bot),
-        )
+        """Add OpenMemberVerificationModalView to the bot's list of permanent views."""
+        self.bot.add_view(OpenMemberVerificationModalView(cog=self))
 
     @discord.slash_command(
         name="send-make-member-modal",
@@ -381,7 +363,7 @@ class MakeMemberModalCommandCog(MakeMemberBaseCog):
         Definition & callback response of the "send-make-member-modal" command.
 
         The "send-make-member-modal" command sends a message with a button that allows users
-        to open the make member modal
+        to open the make member modal.
         """
         if not isinstance(ctx.channel, discord.TextChannel):
             await ctx.respond(
@@ -390,8 +372,9 @@ class MakeMemberModalCommandCog(MakeMemberBaseCog):
             )
             return
 
-        await self._open_make_new_member_modal(
-            button_callback_channel=ctx.channel,
+        await ctx.channel.send(
+            content="Click below to verify membership!",
+            view=OpenMemberVerificationModalView(cog=self),
         )
 
         await ctx.respond(
