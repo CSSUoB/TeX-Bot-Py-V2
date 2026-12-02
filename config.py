@@ -903,6 +903,22 @@ class Settings(abc.ABC):
         )
 
     @classmethod
+    def _setup_send_annual_reset_messages(cls) -> None:
+        raw_send_annual_reset_messages: str = (
+            os.getenv("SEND_ANNUAL_RESET_MESSAGES", default="False").lower().strip()
+        )
+
+        if raw_send_annual_reset_messages not in TRUE_VALUES | FALSE_VALUES:
+            INVALID_SEND_ANNUAL_RESET_MESSAGES_MESSAGE: Final[str] = (
+                "SEND_ANNUAL_RESET_MESSAGES must be a boolean value."
+            )
+            raise ImproperlyConfiguredError(INVALID_SEND_ANNUAL_RESET_MESSAGES_MESSAGE)
+
+        cls._settings["SEND_ANNUAL_RESET_MESSAGES"] = (
+            raw_send_annual_reset_messages in TRUE_VALUES
+        )
+
+    @classmethod
     def _setup_moderation_document_url(cls) -> None:
         INVALID_MODERATION_DOCUMENT_URL_MESSAGE: Final[str] = (
             "MODERATION_DOCUMENT_URL must be a valid URL."
@@ -1010,6 +1026,7 @@ class Settings(abc.ABC):
             cls._setup_statistics_days()
             cls._setup_statistics_roles()
             cls._setup_membership_dependent_roles()
+            cls._setup_send_annual_reset_messages()
             cls._setup_moderation_document_url()
             cls._setup_strike_performed_manually_warning_location()
             cls._setup_auto_add_committee_to_threads()

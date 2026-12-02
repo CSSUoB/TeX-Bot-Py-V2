@@ -7,11 +7,12 @@ __all__: Sequence[str] = (
 )
 
 import logging
+lazy import asyncio
 lazy import datetime
-lazy from collections.abc import Collection, Mapping, Sequence
+lazy from collections.abc import Collection, Iterable, Mapping, Sequence
 lazy from collections.abc import Set as AbstractSet
 lazy from logging import Logger
-lazy from typing import Final
+lazy from typing import ClassVar, Final
 
 import discord
 
@@ -174,6 +175,9 @@ class AnnualRolesResetCommandCog(TeXBotBaseCog):
         }
     )
 
+    # NOTE: Holds a reference to each running background task so that it is not garbage collected before it finishes (see https://docs.python.org/3/library/asyncio-task.html#asyncio.create_task)
+    _send_annual_reset_messages_tasks: ClassVar[set[asyncio.Task[None]]] = set()
+
     @discord.slash_command(
         name="annual-roles-reset",
         description="Removes the @Member role and academic year roles from all users.",
@@ -187,6 +191,8 @@ class AnnualRolesResetCommandCog(TeXBotBaseCog):
         The "annual_roles_reset" command removes the "Member" and academic year roles
         from any user that has them and subsequently deletes all instances of
         the GroupMadeMember database model.
+        If the "SEND_ANNUAL_RESET_MESSAGES" setting is enabled, once the "Member" role
+        has been removed, a direct message is sent in the background to every user that had it.
         """
         # NOTE: Shortcut accessors are placed at the top of the function so that the exceptions they raise are displayed before any further errors may be sent
         main_guild: discord.Guild = self.bot.main_guild
@@ -218,12 +224,23 @@ class AnnualRolesResetCommandCog(TeXBotBaseCog):
                     ", ".join(not_found_role_names),
                 )
 
+            former_members: Collection[discord.Member] = member_role.members
+
             member: discord.Member
-            for member in member_role.members:
+            for member in former_members:
                 await member.remove_roles(member_role, reason=ROLE_RESET_AUDIT_MESSAGE)
 
                 await member.remove_roles(
                     *membership_dependent_roles.values(), reason=ROLE_RESET_AUDIT_MESSAGE
+                )
+
+            if settings["SEND_ANNUAL_RESET_MESSAGES"]:
+                send_annual_reset_messages_task: asyncio.Task[None] = asyncio.create_task(
+                    self._send_annual_reset_messages(ctx, former_members)
+                )
+                self._send_annual_reset_messages_tasks.add(send_annual_reset_messages_task)
+                send_annual_reset_messages_task.add_done_callback(
+                    self._on_send_annual_reset_messages_task_done
                 )
 
             logger.debug("Removed Member role from all users.")
@@ -260,6 +277,108 @@ class AnnualRolesResetCommandCog(TeXBotBaseCog):
 
             logger.debug("Execution of reset roles command complete.")
             await initial_response.edit(content=":white_check_mark: Role reset complete!")
+
+    @classmethod
+    def _on_send_annual_reset_messages_task_done(cls, task: asyncio.Task[None]) -> None:
+        cls._send_annual_reset_messages_tasks.discard(task)
+
+        if task.cancelled() or task.exception() is None:
+            return
+
+        logger.error(
+            "Sending annual reset messages stopped early because of an unexpected error.",
+            exc_info=task.exception(),
+        )
+
+    async def _send_annual_reset_messages(
+        self, ctx: TeXBotApplicationContext, former_members: Iterable[discord.Member]
+    ) -> None:
+        """
+        Send a direct message to each former member, thanking them & explaining how to renew.
+
+        Progress is shown in a normal message, rather than the interaction response,
+        because interaction responses can only be edited for 15 minutes.
+        """
+        former_members_to_message: Sequence[discord.Member] = [
+            former_member for former_member in former_members if not former_member.bot
+        ]
+        if not former_members_to_message:
+            logger.debug("No former members were found to send annual reset messages to.")
+            return
+
+        ANNUAL_RESET_MESSAGE: Final[str] = (
+            f"Hey! Thanks for being a member of {self.bot.group_full_name} this past year! "
+            ":tada:\n"
+            "Memberships have now been reset for the new academic year, "
+            f"so you no longer have the `@Member` role on the {self.bot.group_short_name} "
+            "Discord server.\n"
+            "If you're carrying on as a student, you can renew your membership"
+            f"{
+                f' at {settings["PURCHASE_MEMBERSHIP_URL"]}'
+                if settings['PURCHASE_MEMBERSHIP_URL']
+                else ''
+            }, then use the `/make-member` command to get your `@Member` role back."
+        )
+
+        progress_message: discord.Message = await ctx.send(
+            content=(
+                ":hourglass: Sending annual reset messages to former members "
+                f"(0/{len(former_members_to_message)})... :hourglass:"
+            )
+        )
+
+        sent_messages_count: int = 0
+
+        former_member_number: int
+        former_member: discord.Member
+        for former_member_number, former_member in enumerate(
+            former_members_to_message, start=1
+        ):
+            try:
+                await former_member.send(content=ANNUAL_RESET_MESSAGE)
+            except discord.Forbidden:
+                logger.info(
+                    "Failed to open DM channel to user with ID: %s, "
+                    "so no annual reset message was sent.",
+                    former_member.id,
+                )
+            except discord.HTTPException as send_error:
+                logger.warning(
+                    "Failed to send annual reset message to user with ID: %s. %s",
+                    former_member.id,
+                    send_error,
+                )
+            else:
+                sent_messages_count += 1
+
+            if former_member_number % 10 == 0:
+                await progress_message.edit(
+                    content=(
+                        ":hourglass: Sending annual reset messages to former members "
+                        f"({former_member_number}/{len(former_members_to_message)})... "
+                        ":hourglass:"
+                    )
+                )
+
+            # NOTE: Spaces out the messages so that they are not all sent at once
+            await asyncio.sleep(1)
+
+        logger.debug(
+            "Sent annual reset messages to %d/%d former members.",
+            sent_messages_count,
+            len(former_members_to_message),
+        )
+        await progress_message.edit(
+            content=(
+                ":white_check_mark: Sent annual reset messages to "
+                f"{sent_messages_count}/{len(former_members_to_message)} former members"
+                f"{
+                    '. The rest could not be messaged, probably because their DMs are closed'
+                    if sent_messages_count < len(former_members_to_message)
+                    else ''
+                }. :white_check_mark:"
+            )
+        )
 
 
 class AnnualYearChannelsIncrementCommandCog(TeXBotBaseCog):
