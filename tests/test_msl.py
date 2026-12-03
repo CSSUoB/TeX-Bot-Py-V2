@@ -128,7 +128,7 @@ class TestCheckMSLIsConfigured:
         with pytest.raises(CheckAnyFailure) as check_failure:
             asyncio.run(cls._run_check())
 
-        assert CommandChecks.is_msl_is_configured_failure(check_failure.value.checks[0])  # type: ignore[arg-type]
+        assert CommandChecks.is_msl_is_configured_failure(check_failure.value.checks[0])
 
     @classmethod
     def test_a_command_runs_with_both_msl_settings(
@@ -168,9 +168,7 @@ class TestCheckMSLAuthCookieIsSet:
         with pytest.raises(CheckAnyFailure) as check_failure:
             asyncio.run(cls._run_check())
 
-        assert CommandChecks.is_msl_auth_cookie_is_set_failure(
-            check_failure.value.checks[0]  # type: ignore[arg-type]
-        )
+        assert CommandChecks.is_msl_auth_cookie_is_set_failure(check_failure.value.checks[0])
 
     @classmethod
     def test_a_command_runs_with_only_the_cookie(
