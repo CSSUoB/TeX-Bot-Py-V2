@@ -333,7 +333,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         if not action_belongs_to_user and not await self.bot.check_user_has_committee_role(
             ctx.user
         ):
-            await ctx.respond("You can only change your own actions.", ephemeral=True)
+            await self.command_send_error(ctx, message="You can only change your own actions.")
             return
 
         await action.aupdate(status=new_status)
@@ -400,7 +400,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         if not action_belongs_to_user and not await self.bot.check_user_has_committee_role(
             ctx.user
         ):
-            await ctx.respond("You can only change your own actions.", ephemeral=True)
+            await self.command_send_error(ctx, message="You can only change your own actions.")
             return
 
         old_description: str = action.description
@@ -891,7 +891,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         if not action_belongs_to_user and not await self.bot.check_user_has_committee_role(
             ctx.user
         ):
-            await ctx.respond("You can only change your own actions.", ephemeral=True)
+            await self.command_send_error(ctx, message="You can only change your own actions.")
             return
 
         action_description: str = action.description
