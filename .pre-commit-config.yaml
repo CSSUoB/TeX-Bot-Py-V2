@@ -44,10 +44,14 @@ repos:
         - id: zizmor
           args: [--no-progress, --fix, --persona=auditor]
 
-    - repo: https://github.com/dotenv-linter/dotenv-linter
-      rev: v4.0.0
+    - repo: local
       hooks:
-        - id: dotenv-linter
+        - entry: dotenvlinter/dotenv-linter:4.0.0
+          files: \.env*
+          id: dotenv-linter
+          language: docker_image
+          name: dotenv-linter
+          types: [text]
           args: [fix, --no-backup]
 
     - repo: https://github.com/hadolint/hadolint

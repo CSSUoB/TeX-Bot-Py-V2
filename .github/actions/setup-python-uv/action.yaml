@@ -1,0 +1,40 @@
+description: Set up Python & uv, then install the chosen dependency groups from the lockfile
+
+inputs:
+    sync-args:
+        description: Arguments to pass to `uv sync`, to choose which dependency groups to install
+        required: true
+
+name: Set up Python & uv
+
+outputs:
+    hashed-python-version:
+        description: SHA-256 hash of the full Python version string, for use in cache keys
+        value: ${{steps.store-hashed-python-version.outputs.hashed_python_version}}
+
+runs:
+    steps:
+        - name: Set up Python
+          uses: actions/setup-python@v7
+          with:
+            python-version-file: .python-version
+
+        - name: Install uv
+          uses: astral-sh/setup-uv@v10.4.2
+          with:
+            enable-cache: true
+
+        - name: Install dependencies from locked dependency groups
+          env:  # yamllint disable-line rule:key-ordering
+            SYNC_ARGS: ${{inputs.sync-args}}
+          run: |
+            read -ra ARGS <<< "${SYNC_ARGS}"
+            uv sync "${ARGS[@]}"
+          shell: bash
+
+        - id: store-hashed-python-version
+          name: Store hashed Python version
+          run: echo "hashed_python_version=$(uv run -- python -VV | sha256sum | cut -d' ' -f1)" >>
+            "$GITHUB_OUTPUT"
+          shell: bash
+    using: composite

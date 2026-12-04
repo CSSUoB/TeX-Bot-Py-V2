@@ -12,7 +12,7 @@ name: autofix.ci
 
 concurrency:  # yamllint disable-line rule:key-ordering
     cancel-in-progress: true
-    group: autofix-pre-commit-${{github.event.pull_request.number||github.ref}}
+    group: autofix-pre-commit-${{github.workflow}}-${{github.event.pull_request.number||github.ref}}
 
 permissions:
     contents: read
@@ -38,31 +38,31 @@ jobs:
                 sudo locale-gen en_GB.UTF-8
               shell: bash
 
-            - name: Set up Python
-              uses: actions/setup-python@v7
+            - id: setup-python-uv
+              name: Set up Python & install prek from locked dependencies
+              uses: $/.github/actions/setup-python-uv
               with:
-                python-version-file: .python-version
+                sync-args: --only-group pre-commit
 
-            - name: Install uv
-              uses: astral-sh/setup-uv@v10.4.2
+            - id: restore-prek-cache
+              name: Restore prek cache
+              uses: actions/cache/restore@v6
               with:
-                enable-cache: true
-
-            - name: Install prek from locked dependencies
-              run: uv sync --only-group pre-commit
-
-            - id: store-hashed-python-version
-              name: Store hashed Python version
-              run: echo "hashed_python_version=$(uv run -- python -VV | sha256sum | cut -d' ' -f1)"
-                >> "$GITHUB_OUTPUT"
-
-            - uses: actions/cache@v6
-              with:
-                key: prek|${{steps.store-hashed-python-version.outputs.hashed_python_version}}|${{hashFiles('.pre-commit-config.yaml')}}
+                key: prek|${{steps.setup-python-uv.outputs.hashed-python-version}}|${{hashFiles('.pre-commit-config.yaml')}}
                 path: ~/.cache/prek
+                restore-keys: ${{github.ref != 'refs/heads/main' && format('prek|{0}|', steps.setup-python-uv.outputs.hashed-python-version)
+                    || ''}}
 
             - name: Setup pre-commit environments
               run: uv run -- prek install-hooks
+
+            - if: github.ref == 'refs/heads/main' && steps.restore-prek-cache.outputs.cache-hit !=
+                'true'
+              name: Save prek cache
+              uses: actions/cache/save@v6
+              with:
+                key: prek|${{steps.setup-python-uv.outputs.hashed-python-version}}|${{hashFiles('.pre-commit-config.yaml')}}
+                path: ~/.cache/prek
 
             - name: Run prek
               env:  # yamllint disable-line rule:key-ordering

@@ -1,0 +1,48 @@
+name: Clean up old container images
+
+"on":
+    schedule:
+        - cron: 0 3 * * 1
+
+concurrency:  # yamllint disable-line rule:key-ordering
+    cancel-in-progress: false
+    group: ${{github.workflow}}
+
+permissions:
+    contents: read
+
+jobs:
+    cleanup-container-images:
+        if: github.repository == 'CSSUoB/TeX-Bot-Py-V2'
+        name: Delete images of closed pull requests & old untagged images
+        permissions:
+            packages: write  # Needed to delete container image versions
+            pull-requests: read  # Needed to find which pull requests are still open
+        runs-on: ubuntu-latest
+
+        steps:
+            - id: find-tags-to-keep
+              name: Find image tags to keep
+              env:  # yamllint disable-line rule:key-ordering
+                GH_TOKEN: ${{github.token}}
+                REPOSITORY: ${{github.repository}}
+              run: |
+                OPEN_PR_TAGS="$(gh pr list --repo "${REPOSITORY}" --state open --limit 1000 --json number --jq 'map("pr-\(.number)") | join(",")')"
+                echo "tags=br-main,latest${OPEN_PR_TAGS:+,${OPEN_PR_TAGS}}" >> "${GITHUB_OUTPUT}"
+
+            - name: Delete images of closed pull requests & leftover attestations
+              uses: dataaxiom/ghcr-cleanup-action@v1.3.0
+              with:
+                delete-orphaned-images: true
+                delete-tags: pr-*
+                exclude-tags: ${{steps.find-tags-to-keep.outputs.tags}}
+                package: tex-bot-py-v2
+
+            - name: Delete untagged images older than 30 days
+              uses: dataaxiom/ghcr-cleanup-action@v1.3.0
+              with:
+                delete-untagged: true
+                exclude-tags: ${{steps.find-tags-to-keep.outputs.tags}}
+                older-than: 30 days
+                package: tex-bot-py-v2
+                validate: true
