@@ -86,9 +86,9 @@ class TeXBot(discord.Bot):
         Raises `GuildDoesNotExist` if the given ID does not link to a valid Discord guild.
         """
         if self._main_guild is None or not self._check_guild_accessible(
-            settings["_DISCORD_MAIN_GUILD_ID"]
+            settings.discord.main_guild_id
         ):
-            raise GuildDoesNotExistError(guild_id=settings["_DISCORD_MAIN_GUILD_ID"])
+            raise GuildDoesNotExistError(guild_id=settings.discord.main_guild_id)
 
         return self._main_guild
 
@@ -281,10 +281,11 @@ class TeXBot(discord.Bot):
 
         This is substituted into many error/welcome messages sent into your Discord guild,
         by TeX-Bot.
-        The group-full-name is either retrieved from the provided environment variable
-        or automatically identified from the name of your group's Discord guild.
+        The group-full-name is either retrieved from the `community-group:full-name`
+        configuration setting, or automatically identified from the name of your group's
+        Discord guild.
         """
-        return settings["_GROUP_FULL_NAME"] or (
+        return settings.community_group.full_name or (
             "The Computer Science Society"
             if (
                 "computer science society" in self.main_guild.name.lower()
@@ -303,7 +304,7 @@ class TeXBot(discord.Bot):
         """
         return (
             (
-                settings["_GROUP_SHORT_NAME"]
+                settings.community_group.short_name
                 or (
                     "CSS"
                     if (
@@ -490,20 +491,20 @@ class TeXBot(discord.Bot):
         """
         Retrieve the Discord log channel.
 
-        If no DISCORD_LOG_CHANNEL_WEBHOOK_URL is specified,
+        If no `logging:discord-channel:webhook-url` is specified,
         a ValueError exception will be raised.
         """
-        if not settings["DISCORD_LOG_CHANNEL_WEBHOOK_URL"]:
+        if settings.logging.discord_channel is None:
             NO_LOG_CHANNEL_MESSAGE: Final[str] = (
                 "Cannot fetch log channel, "
-                "when no DISCORD_LOG_CHANNEL_WEBHOOK_URL has been set."
+                "when no logging:discord-channel:webhook-url has been set."
             )
             raise ValueError(NO_LOG_CHANNEL_MESSAGE)
 
         session: aiohttp.ClientSession
         async with aiohttp.ClientSession() as session:
             partial_webhook: Webhook = Webhook.from_url(
-                settings["DISCORD_LOG_CHANNEL_WEBHOOK_URL"], session=session
+                str(settings.logging.discord_channel.webhook_url), session=session
             )
 
             full_webhook: Webhook = await partial_webhook.fetch()

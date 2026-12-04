@@ -56,6 +56,21 @@ class CommandErrorCog(TeXBotBaseCog):
                     "members can run this command."
                 )
 
+            elif CommandChecks.is_msl_is_configured_failure(error.checks[0]):
+                message = (
+                    "This command is unavailable, because TeX-Bot has not been fully set up "
+                    "to access the SU platform. Please contact a committee member, who must "
+                    'make sure that both the "community-group:msl:organisation-id" & '
+                    '"community-group:msl:auth-cookie" settings are set, using "/config set".'
+                )
+
+            elif CommandChecks.is_msl_auth_cookie_is_set_failure(error.checks[0]):
+                message = (
+                    "This command is unavailable, because TeX-Bot has not been fully set up "
+                    "to access the SU platform. Please contact a committee member, who must "
+                    'set the "community-group:msl:auth-cookie" setting, using "/config set".'
+                )
+
         else:
             logging_message = error
 
