@@ -30,7 +30,6 @@ _GROUP_MEMBER_ID_ARGUMENT_DESCRIPTIVE_NAME: Final[str] = f"""{
             or "css" in settings["_GROUP_FULL_NAME"].lower()
             or "uob" in settings["_GROUP_FULL_NAME"].lower()
             or "university of birmingham" in settings["_GROUP_FULL_NAME"].lower()
-            or "uob" in settings["_GROUP_FULL_NAME"].lower()
             or (
                 "bham" in settings["_GROUP_FULL_NAME"].lower()
                 and "uni" in settings["_GROUP_FULL_NAME"].lower()
@@ -58,7 +57,7 @@ class MakeMemberCommandCog(TeXBotBaseCog):
     @discord.option(
         name=_GROUP_MEMBER_ID_ARGUMENT_NAME,
         description=(
-            f"""Your UoB Student {
+            f"""Your {
                 "UoB Student"
                 if (
                     settings["_GROUP_FULL_NAME"]
@@ -67,7 +66,6 @@ class MakeMemberCommandCog(TeXBotBaseCog):
                         or "css" in settings["_GROUP_FULL_NAME"].lower()
                         or "uob" in settings["_GROUP_FULL_NAME"].lower()
                         or "university of birmingham" in settings["_GROUP_FULL_NAME"].lower()
-                        or "uob" in settings["_GROUP_FULL_NAME"].lower()
                         or (
                             "bham" in settings["_GROUP_FULL_NAME"].lower()
                             and "uni" in settings["_GROUP_FULL_NAME"].lower()

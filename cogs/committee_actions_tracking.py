@@ -59,12 +59,18 @@ class CommitteeActionsTrackingBaseCog(TeXBotBaseCog):
         If action creation is successful, the Action object will be returned.
         If unsuccessful, a string explaining the error will be returned.
         """
+        if not description.strip():
+            MISSING_DESCRIPTION_ERROR_MESSAGE: Final[str] = (
+                "Action description was empty or whitespace only."
+            )
+            raise InvalidActionDescriptionError(message=MISSING_DESCRIPTION_ERROR_MESSAGE)
+
         if len(description) >= 200:
             INVALID_DESCRIPTION_ERROR_MESSAGE: Final[str] = (
                 f"Action description length was {len(description)} characters which is "
                 "greater than the maximum of 200."
             )
-            raise InvalidActionTargetError(message=INVALID_DESCRIPTION_ERROR_MESSAGE)
+            raise InvalidActionDescriptionError(message=INVALID_DESCRIPTION_ERROR_MESSAGE)
 
         if action_user.bot:
             INVALID_ACTION_TARGET_MESSAGE: Final[str] = (
@@ -192,15 +198,15 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         ctx: TeXBotAutocompleteContext,  # noqa: ARG004
     ) -> AbstractSet[discord.OptionChoice] | AbstractSet[str]:
         """Autocomplete callable that provides the set of possible Status' of actions."""
-        status_options: Sequence[tuple[str, str]] = AssignedCommitteeAction._meta.get_field(
-            "status"
-        ).choices  # type: ignore[assignment]
+        status_options: AbstractSet[discord.OptionChoice] = {
+            discord.OptionChoice(name=str(status.label), value=status.value)
+            for status in AssignedCommitteeAction.Status
+        }
 
         if not status_options:
             logger.error("The autocomplete could not find any action Status'!")
-            return set()
 
-        return {discord.OptionChoice(name=value, value=code) for code, value in status_options}
+        return status_options
 
     @committee_actions.command(
         name="create", description="Adds a new action with the specified description."
