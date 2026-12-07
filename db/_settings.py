@@ -30,10 +30,14 @@ IMPORTED_BY_MYPY_OR_PYTEST: Final[bool] = any(
 if IMPORTED_BY_MYPY_OR_PYTEST:
     SECRET_KEY = "unsecure-secret-key"  # noqa: S105
 else:
-    from config import settings
+    import config
+
+    # NOTE: Django's own tools (such as `django-admin makemigrations`) import these settings without TeX-Bot's configuration having been loaded first, so it must be loaded here
+    if not config.settings.is_loaded:
+        config.reload_settings()
 
     # SECURITY WARNING: keep the secret key used in production secret!
-    SECRET_KEY = settings.DISCORD_BOT_TOKEN
+    SECRET_KEY = config.settings.discord.bot_token.get_secret_value()
 
 
 # Application Definition
