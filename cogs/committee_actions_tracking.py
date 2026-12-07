@@ -335,6 +335,13 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             logger.debug("An invalid status was provided but did not raise an exception.")
             return
 
+        action_belongs_to_user: bool = str(action.discord_member) == str(ctx.user.id)
+        if not action_belongs_to_user and not await self.bot.check_user_has_committee_role(
+            ctx.user
+        ):
+            await self.command_send_error(ctx, message="You can only change your own actions.")
+            return
+
         await action.aupdate(status=new_status)
 
         await ctx.respond(
@@ -393,6 +400,13 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             await self.command_send_error(
                 ctx, message="Action provided was either not unique or could not be found."
             )
+            return
+
+        action_belongs_to_user: bool = str(action.discord_member) == str(ctx.user.id)
+        if not action_belongs_to_user and not await self.bot.check_user_has_committee_role(
+            ctx.user
+        ):
+            await self.command_send_error(ctx, message="You can only change your own actions.")
             return
 
         old_description: str = action.description
@@ -877,6 +891,13 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             await self.command_send_error(
                 ctx, message="Action provided was either not unique or could not be found."
             )
+            return
+
+        action_belongs_to_user: bool = str(action.discord_member) == str(ctx.user.id)
+        if not action_belongs_to_user and not await self.bot.check_user_has_committee_role(
+            ctx.user
+        ):
+            await self.command_send_error(ctx, message="You can only change your own actions.")
             return
 
         action_description: str = action.description
