@@ -38,7 +38,15 @@ class StartupCog(TeXBotBaseCog):
 
         Shortcut accessors should only be populated once TeX-Bot is ready to make API requests.
         """
-        if settings["DISCORD_LOG_CHANNEL_WEBHOOK_URL"]:
+        if not settings["DISCORD_LOG_CHANNEL_WEBHOOK_URL"]:
+            logger.warning(
+                "DISCORD_LOG_CHANNEL_WEBHOOK_URL was not set, "
+                "so error logs will not be sent to the Discord log channel."
+            )
+
+        elif not any(
+            isinstance(handler, DiscordHandler) for handler in logger.handlers
+        ):  # NOTE: on_ready is called every time TeX-Bot reconnects, so the Discord log handler must only be added once
             discord_logging_handler: logging.Handler = DiscordHandler(
                 service_name=self.bot.user.name if self.bot.user else "TeX-Bot",
                 webhook_url=settings["DISCORD_LOG_CHANNEL_WEBHOOK_URL"],
@@ -54,12 +62,6 @@ class StartupCog(TeXBotBaseCog):
             )
 
             logger.addHandler(discord_logging_handler)
-
-        else:
-            logger.warning(
-                "DISCORD_LOG_CHANNEL_WEBHOOK_URL was not set, "
-                "so error logs will not be sent to the Discord log channel."
-            )
 
         try:
             main_guild: discord.Guild | None = self.bot.main_guild
