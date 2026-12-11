@@ -39,27 +39,15 @@ class TeXBot(discord.Bot):
     """
     Subclass of the default Bot class provided by Pycord.
 
-    This subclass allows for storing commonly accessed roles and channels
+    This subclass provides shortcut accessors for commonly accessed roles and channels
     from your group's Discord guild, while also raising the correct errors
     if these objects do not exist.
     """
 
     @override
     def __init__(self, *args: object, **options: object) -> None:  # noqa: CAR150
-        """Initialise a new Pycord Bot subclass with empty shortcut accessors."""
-        self._main_guild: discord.Guild | None = None
-        self._committee_role: discord.Role | None = None
-        self._committee_elect_role: discord.Role | None = None
-        self._guest_role: discord.Role | None = None
-        self._member_role: discord.Role | None = None
-        self._archivist_role: discord.Role | None = None
-        self._applicant_role: discord.Role | None = None
-        self._roles_channel: discord.TextChannel | None = None
-        self._general_channel: discord.TextChannel | None = None
-        self._rules_channel: discord.TextChannel | None = None
+        """Initialise a new Pycord Bot subclass."""
         self._exit_was_due_to_kill_command: bool = False
-
-        self._main_guild_set: bool = False
 
         super().__init__(*args, **options)  # type: ignore[no-untyped-call]  # noqa: CAR151
 
@@ -80,17 +68,17 @@ class TeXBot(discord.Bot):
         Shortcut accessor to your group's Discord guild object.
 
         This shortcut accessor provides a consistent way of accessing
-        your group's Discord guild object without having to repeatedly search for it,
-        in the bot's list of guilds, by its ID.
+        your group's Discord guild object.
+        It is looked up by its ID every time, so it is always Pycord's current guild object,
+        even after TeX-Bot reconnects to Discord.
 
         Raises `GuildDoesNotExist` if the given ID does not link to a valid Discord guild.
         """
-        if self._main_guild is None or not self._check_guild_accessible(
-            settings["_DISCORD_MAIN_GUILD_ID"]
-        ):
+        main_guild: discord.Guild | None = self.get_guild(settings["_DISCORD_MAIN_GUILD_ID"])
+        if main_guild is None:
             raise GuildDoesNotExistError(guild_id=settings["_DISCORD_MAIN_GUILD_ID"])
 
-        return self._main_guild
+        return main_guild
 
     @property
     async def committee_role(self) -> discord.Role:
@@ -103,15 +91,11 @@ class TeXBot(discord.Bot):
 
         Raises `CommitteeRoleDoesNotExist` if the role does not exist.
         """
-        if not self._committee_role or not self._main_guild_has_role(self._committee_role):
-            self._committee_role = discord.utils.get(
-                await self.main_guild.fetch_roles(), name="Committee"
-            )
-
-        if not self._committee_role:
+        committee_role: discord.Role | None = await self._get_or_fetch_role("Committee")
+        if not committee_role:
             raise CommitteeRoleDoesNotExistError
 
-        return self._committee_role
+        return committee_role
 
     @property
     async def committee_elect_role(self) -> discord.Role:
@@ -123,19 +107,13 @@ class TeXBot(discord.Bot):
 
         Raises `CommitteeElectRoleDoesNotExist` if the role does not exist.
         """
-        COMMITTEE_ELECT_ROLE_NEEDS_FETCHING: Final[bool] = bool(
-            not self._committee_elect_role
-            or not self._main_guild_has_role(self._committee_elect_role)
+        committee_elect_role: discord.Role | None = await self._get_or_fetch_role(
+            "Committee-Elect"
         )
-        if COMMITTEE_ELECT_ROLE_NEEDS_FETCHING:
-            self._committee_elect_role = discord.utils.get(
-                await self.main_guild.fetch_roles(), name="Committee-Elect"
-            )
-
-        if not self._committee_elect_role:
+        if not committee_elect_role:
             raise CommitteeElectRoleDoesNotExistError
 
-        return self._committee_elect_role
+        return committee_elect_role
 
     @property
     async def guest_role(self) -> discord.Role:
@@ -149,15 +127,11 @@ class TeXBot(discord.Bot):
 
         Raises `GuestRoleDoesNotExist` if the role does not exist.
         """
-        if not self._guest_role or not self._main_guild_has_role(self._guest_role):
-            self._guest_role = discord.utils.get(
-                await self.main_guild.fetch_roles(), name="Guest"
-            )
-
-        if not self._guest_role:
+        guest_role: discord.Role | None = await self._get_or_fetch_role("Guest")
+        if not guest_role:
             raise GuestRoleDoesNotExistError
 
-        return self._guest_role
+        return guest_role
 
     @property
     async def member_role(self) -> discord.Role:
@@ -171,16 +145,11 @@ class TeXBot(discord.Bot):
 
         Raises `MemberRoleDoesNotExist` if the role does not exist.
         """
-        if not self._member_role or not self._main_guild_has_role(self._member_role):
-            self._member_role = discord.utils.get(self.main_guild.roles, name="Member")
-            self._member_role = discord.utils.get(
-                await self.main_guild.fetch_roles(), name="Member"
-            )
-
-        if not self._member_role:
+        member_role: discord.Role | None = await self._get_or_fetch_role("Member")
+        if not member_role:
             raise MemberRoleDoesNotExistError
 
-        return self._member_role
+        return member_role
 
     @property
     async def archivist_role(self) -> discord.Role:
@@ -192,15 +161,11 @@ class TeXBot(discord.Bot):
 
         Raises `ArchivistRoleDoesNotExist` if the role does not exist.
         """
-        if not self._archivist_role or not self._main_guild_has_role(self._archivist_role):
-            self._archivist_role = discord.utils.get(
-                await self.main_guild.fetch_roles(), name="Archivist"
-            )
-
-        if not self._archivist_role:
+        archivist_role: discord.Role | None = await self._get_or_fetch_role("Archivist")
+        if not archivist_role:
             raise ArchivistRoleDoesNotExistError
 
-        return self._archivist_role
+        return archivist_role
 
     @property
     async def applicant_role(self) -> discord.Role:
@@ -209,15 +174,11 @@ class TeXBot(discord.Bot):
 
         The applicant role allows users to see the specific applicant channels.
         """
-        if not self._applicant_role or not self._main_guild_has_role(self._applicant_role):
-            self._applicant_role = discord.utils.get(
-                await self.main_guild.fetch_roles(), name="Applicant"
-            )
-
-        if not self._applicant_role:
+        applicant_role: discord.Role | None = await self._get_or_fetch_role("Applicant")
+        if not applicant_role:
             raise ApplicantRoleDoesNotExistError
 
-        return self._applicant_role
+        return applicant_role
 
     @property
     async def roles_channel(self) -> discord.TextChannel:
@@ -229,13 +190,13 @@ class TeXBot(discord.Bot):
 
         Raises `RolesChannelDoesNotExist` if the channel does not exist.
         """
-        if not self._roles_channel or not self._main_guild_has_channel(self._roles_channel):
-            self._roles_channel = await self._fetch_main_guild_text_channel("roles")
-
-        if not self._roles_channel:
+        roles_channel: discord.TextChannel | None = await self._get_or_fetch_text_channel(
+            "roles"
+        )
+        if not roles_channel:
             raise RolesChannelDoesNotExistError
 
-        return self._roles_channel
+        return roles_channel
 
     @property
     async def general_channel(self) -> discord.TextChannel:
@@ -244,15 +205,13 @@ class TeXBot(discord.Bot):
 
         Raises `GeneralChannelDoesNotExist` if the channel does not exist.
         """
-        if not self._general_channel or not self._main_guild_has_channel(
-            self._general_channel
-        ):
-            self._general_channel = await self._fetch_main_guild_text_channel("general")
-
-        if not self._general_channel:
+        general_channel: discord.TextChannel | None = await self._get_or_fetch_text_channel(
+            "general"
+        )
+        if not general_channel:
             raise GeneralChannelDoesNotExistError
 
-        return self._general_channel
+        return general_channel
 
     @property
     async def rules_channel(self) -> discord.TextChannel:
@@ -263,16 +222,13 @@ class TeXBot(discord.Bot):
 
         Raises `RulesChannelDoesNotExist` if the channel does not exist.
         """
-        if not self._rules_channel or not self._main_guild_has_channel(self._rules_channel):
-            self._rules_channel = (
-                self.main_guild.rules_channel
-                or await self._fetch_main_guild_text_channel("welcome")
-            )
-
-        if not self._rules_channel:
+        rules_channel: discord.TextChannel | None = (
+            self.main_guild.rules_channel or await self._get_or_fetch_text_channel("welcome")
+        )
+        if not rules_channel:
             raise RulesChannelDoesNotExistError
 
-        return self._rules_channel
+        return rules_channel
 
     @property
     def group_full_name(self) -> str:
@@ -365,14 +321,25 @@ class TeXBot(discord.Bot):
             else "our community moderators"
         )
 
-    def _check_guild_accessible(self, guild_id: int) -> bool:
-        return bool(discord.utils.get(self.guilds, id=guild_id))
+    async def _get_or_fetch_role(self, name: LiteralString) -> discord.Role | None:
+        cached_role: discord.Role | None = discord.utils.get(self.main_guild.roles, name=name)
+        if cached_role:
+            return cached_role
 
-    def _main_guild_has_role(self, role: discord.Role) -> bool:
-        return bool(discord.utils.get(self.main_guild.roles, id=role.id))
+        # NOTE: Pycord's cache of the main guild can be empty for a few seconds after TeX-Bot reconnects to Discord
+        return discord.utils.get(await self.main_guild.fetch_roles(), name=name)
 
-    def _main_guild_has_channel(self, channel: discord.TextChannel) -> bool:
-        return bool(discord.utils.get(self.main_guild.text_channels, id=channel.id))
+    async def _get_or_fetch_text_channel(
+        self, name: LiteralString
+    ) -> discord.TextChannel | None:
+        cached_text_channel: discord.TextChannel | None = discord.utils.get(
+            self.main_guild.text_channels, name=name
+        )
+        if cached_text_channel:
+            return cached_text_channel
+
+        # NOTE: Pycord's cache of the main guild can be empty for a few seconds after TeX-Bot reconnects to Discord
+        return await self._fetch_main_guild_text_channel(name)
 
     async def _fetch_main_guild_text_channel(
         self, name: LiteralString
@@ -427,21 +394,6 @@ class TeXBot(discord.Bot):
     async def check_user_has_committee_role(self, user: discord.Member | discord.User) -> bool:
         """Util method to validate whether the given user has the "Committee" role."""
         return await self.committee_role in (await self.get_main_guild_member(user)).roles
-
-    def set_main_guild(self, main_guild: discord.Guild) -> None:
-        """
-        Set the main_guild value that TeX-Bot will reference in the future.
-
-        This can only be set once.
-        """
-        if self._main_guild_set:
-            MAIN_GUILD_SET_MESSAGE: Final[str] = (
-                "TeX-Bot's main_guild property has already been set, it cannot be changed."
-            )
-            raise RuntimeError(MAIN_GUILD_SET_MESSAGE)
-
-        self._main_guild = main_guild
-        self._main_guild_set = True
 
     async def get_main_guild_member(
         self, user: discord.Member | discord.User

@@ -34,9 +34,9 @@ class StartupCog(TeXBotBaseCog):
     @TeXBotBaseCog.listener()
     async def on_ready(self) -> None:
         """
-        Populate the shortcut accessors of TeX-Bot after initialisation.
+        Finish setting up TeX-Bot and check its configuration after initialisation.
 
-        Shortcut accessors should only be populated once TeX-Bot is ready to make API requests.
+        This should only be done once TeX-Bot is ready to make API requests.
         """
         if settings["DISCORD_LOG_CHANNEL_WEBHOOK_URL"]:
             discord_logging_handler: logging.Handler = DiscordHandler(
@@ -61,13 +61,9 @@ class StartupCog(TeXBotBaseCog):
                 "so error logs will not be sent to the Discord log channel."
             )
 
-        try:
-            main_guild: discord.Guild | None = self.bot.main_guild
-        except GuildDoesNotExistError:
-            main_guild = self.bot.get_guild(settings["_DISCORD_MAIN_GUILD_ID"])
-            if main_guild:
-                self.bot.set_main_guild(main_guild)
-
+        main_guild: discord.Guild | None = self.bot.get_guild(
+            settings["_DISCORD_MAIN_GUILD_ID"]
+        )
         if not main_guild:
             if self.bot.application_id:
                 logger.info(
