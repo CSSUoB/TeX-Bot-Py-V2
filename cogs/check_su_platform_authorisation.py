@@ -12,7 +12,7 @@ lazy import datetime
 lazy from collections.abc import Iterable, Sequence
 lazy from collections.abc import Set as AbstractSet
 lazy from logging import Logger
-lazy from typing import Final
+lazy from typing import Final, Literal
 
 import discord
 from discord.ext import tasks
@@ -203,10 +203,15 @@ class CheckSUPlatformAuthorisationTaskCog(CheckSUPlatformAuthorisationBaseCog):
     @override
     def __init__(self, bot: TeXBot) -> None:
         """Start all task managers when this cog is initialised."""
-        self._last_warned_su_platform_access_cookie_status: (
-            SUPlatformAccessCookieStatus | None
+        self._last_su_platform_access_cookie_warning: (
+            tuple[
+                Literal[
+                    SUPlatformAccessCookieStatus.INVALID, SUPlatformAccessCookieStatus.VALID
+                ],
+                datetime.datetime,
+            ]
+            | None
         ) = None
-        self._last_su_platform_access_cookie_warning_time: datetime.datetime | None = None
 
         if settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING"]:
             _ = self.su_platform_access_cookie_check_task.start()
@@ -242,17 +247,16 @@ class CheckSUPlatformAuthorisationTaskCog(CheckSUPlatformAuthorisationBaseCog):
 
         if (
             su_platform_access_cookie_status is SUPlatformAccessCookieStatus.AUTHORISED
-            and self._last_warned_su_platform_access_cookie_status is not None
+            and self._last_su_platform_access_cookie_warning is not None
         ):
             logger.info("The SU platform access cookie is working again.")
-            self._last_warned_su_platform_access_cookie_status = None
-            self._last_su_platform_access_cookie_warning_time = None
+            self._last_su_platform_access_cookie_warning = None
 
         if (
-            su_platform_access_cookie_status
-            is self._last_warned_su_platform_access_cookie_status
-            and self._last_su_platform_access_cookie_warning_time is not None
-            and discord.utils.utcnow() - self._last_su_platform_access_cookie_warning_time
+            self._last_su_platform_access_cookie_warning is not None
+            and su_platform_access_cookie_status
+            is self._last_su_platform_access_cookie_warning[0]
+            and discord.utils.utcnow() - self._last_su_platform_access_cookie_warning[1]
             < settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN"]
         ):
             logger.debug(
@@ -266,11 +270,11 @@ class CheckSUPlatformAuthorisationTaskCog(CheckSUPlatformAuthorisationBaseCog):
             msg=su_platform_access_cookie_status.value[1],
         )
 
-        if su_platform_access_cookie_status is SUPlatformAccessCookieStatus.AUTHORISED:
-            return
-
-        self._last_warned_su_platform_access_cookie_status = su_platform_access_cookie_status
-        self._last_su_platform_access_cookie_warning_time = discord.utils.utcnow()
+        if su_platform_access_cookie_status is not SUPlatformAccessCookieStatus.AUTHORISED:
+            self._last_su_platform_access_cookie_warning = (
+                su_platform_access_cookie_status,
+                discord.utils.utcnow(),
+            )
 
     @su_platform_access_cookie_check_task.before_loop
     async def before_tasks(self) -> None:
