@@ -8,10 +8,11 @@ __all__: Sequence[str] = (
 import logging
 from enum import Enum
 from typing import override
+lazy import datetime
 lazy from collections.abc import Iterable, Sequence
 lazy from collections.abc import Set as AbstractSet
 lazy from logging import Logger
-lazy from typing import Final
+lazy from typing import Final, Literal
 
 import discord
 from discord.ext import tasks
@@ -66,7 +67,6 @@ class CheckSUPlatformAuthorisationBaseCog(TeXBotBaseCog):
         )
         page_title: bs4.Tag | bs4.NavigableString | None = response_object.find("title")
         if not page_title or "Login" in str(page_title):
-            logger.warning("Token is invalid or expired.")
             return SUPlatformAccessCookieStatus.INVALID
 
         organisation_admin_url: str = (
@@ -203,6 +203,16 @@ class CheckSUPlatformAuthorisationTaskCog(CheckSUPlatformAuthorisationBaseCog):
     @override
     def __init__(self, bot: TeXBot) -> None:
         """Start all task managers when this cog is initialised."""
+        self._last_su_platform_access_cookie_warning: (
+            tuple[
+                Literal[
+                    SUPlatformAccessCookieStatus.INVALID, SUPlatformAccessCookieStatus.VALID
+                ],
+                datetime.datetime,
+            ]
+            | None
+        ) = None
+
         if settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING"]:
             _ = self.su_platform_access_cookie_check_task.start()
 
@@ -225,17 +235,46 @@ class CheckSUPlatformAuthorisationTaskCog(CheckSUPlatformAuthorisationBaseCog):
 
         The task will check if the cookie is valid and if it is, it will retrieve the
         MSL organisations the cookie has access to.
+        A repeated warning for the same status is only logged once
+        AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN has passed
+        since the last one.
         """
         logger.debug("Running SU platform access cookie check task...")
 
-        su_platform_access_cookie_status: tuple[int, str] = (
+        su_platform_access_cookie_status: SUPlatformAccessCookieStatus = (
             await self.get_su_platform_access_cookie_status()
-        ).value
+        )
+
+        if (
+            su_platform_access_cookie_status is SUPlatformAccessCookieStatus.AUTHORISED
+            and self._last_su_platform_access_cookie_warning is not None
+        ):
+            logger.info("The SU platform access cookie is working again.")
+            self._last_su_platform_access_cookie_warning = None
+
+        if (
+            self._last_su_platform_access_cookie_warning is not None
+            and su_platform_access_cookie_status
+            is self._last_su_platform_access_cookie_warning[0]
+            and discord.utils.utcnow() - self._last_su_platform_access_cookie_warning[1]
+            < settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN"]
+        ):
+            logger.debug(
+                "Repeated SU platform access cookie warning suppressed by cooldown: %s",
+                su_platform_access_cookie_status.value[1],
+            )
+            return
 
         logger.log(
-            level=su_platform_access_cookie_status[0],
-            msg=su_platform_access_cookie_status[1],
+            level=su_platform_access_cookie_status.value[0],
+            msg=su_platform_access_cookie_status.value[1],
         )
+
+        if su_platform_access_cookie_status is not SUPlatformAccessCookieStatus.AUTHORISED:
+            self._last_su_platform_access_cookie_warning = (
+                su_platform_access_cookie_status,
+                discord.utils.utcnow(),
+            )
 
     @su_platform_access_cookie_check_task.before_loop
     async def before_tasks(self) -> None:
