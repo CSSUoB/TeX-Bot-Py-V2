@@ -604,6 +604,60 @@ class Settings(abc.ABC):
         )
 
     @classmethod
+    def _setup_auto_su_platform_access_cookie_checking_warning_cooldown(cls) -> None:
+        if "AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING" not in cls._settings:
+            INVALID_SETUP_ORDER_MESSAGE: Final[str] = (
+                "Invalid setup order: AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING must be set up "
+                "before AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN "
+                "can be set up."
+            )
+            raise RuntimeError(INVALID_SETUP_ORDER_MESSAGE)
+
+        if not cls._settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING"]:
+            cls._settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN"] = (
+                datetime.timedelta(hours=1)
+            )
+            return
+
+        raw_auto_su_platform_access_cookie_checking_warning_cooldown: re.Match[str] | None = (
+            re.fullmatch(
+                pattern=r"\A(?:(?P<seconds>(?:\d*\.)?\d+)s)?(?:(?P<minutes>(?:\d*\.)?\d+)m)?(?:(?P<hours>(?:\d*\.)?\d+)h)?(?:(?P<days>(?:\d*\.)?\d+)d)?\Z",
+                string=(
+                    os.getenv(
+                        "AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN",
+                        default="1h",
+                    )
+                    .strip()
+                    .lower()
+                    .replace(" ", "")
+                ),
+            )
+        )
+
+        if not raw_auto_su_platform_access_cookie_checking_warning_cooldown or not any(
+            raw_auto_su_platform_access_cookie_checking_warning_cooldown.groupdict().values()
+        ):
+            INVALID_AUTO_SU_PLATFORM_ACCESS_COOKIE_WARNING_COOLDOWN_MESSAGE: Final[str] = (
+                "AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN must contain "
+                "the cooldown in any combination of seconds, minutes, hours or days."
+            )
+            raise ImproperlyConfiguredError(
+                INVALID_AUTO_SU_PLATFORM_ACCESS_COOKIE_WARNING_COOLDOWN_MESSAGE
+            )
+
+        cls._settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN"] = (
+            datetime.timedelta(
+                **{
+                    key: float(value)
+                    for key, value in (
+                        raw_auto_su_platform_access_cookie_checking_warning_cooldown.groupdict().items()
+                    )
+                    if value
+                }
+            )
+        )
+
+    @classmethod
     def _setup_send_introduction_reminders(cls) -> None:
         raw_send_introduction_reminders: str | bool = (
             os.getenv("SEND_INTRODUCTION_REMINDERS", default="Once").lower().strip()
@@ -993,6 +1047,7 @@ class Settings(abc.ABC):
             cls._setup_su_platform_access_cookie()
             cls._setup_auto_su_platform_access_cookie_checking()
             cls._setup_auto_su_platform_access_cookie_checking_interval()
+            cls._setup_auto_su_platform_access_cookie_checking_warning_cooldown()
             cls._setup_membership_perks_url()
             cls._setup_purchase_membership_url()
             cls._setup_custom_discord_invite_url()
