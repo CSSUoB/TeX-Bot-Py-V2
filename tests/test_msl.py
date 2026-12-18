@@ -213,6 +213,7 @@ def _run_cookie_check_task() -> None:
     cog: CheckSUPlatformAuthorisationTaskCog = CheckSUPlatformAuthorisationTaskCog.__new__(
         CheckSUPlatformAuthorisationTaskCog
     )
+    cog._last_su_platform_access_cookie_warning = None  # noqa: SLF001
 
     asyncio.run(
         CheckSUPlatformAuthorisationTaskCog.su_platform_access_cookie_check_task.coro(cog)

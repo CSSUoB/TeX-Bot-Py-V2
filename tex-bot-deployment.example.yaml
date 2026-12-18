@@ -83,6 +83,9 @@ community-group:
         auto-cookie-checking:
             enabled: false
             interval: 10m
+            # The minimum time between repeated warnings while the cookie stays broken.
+            # Use 0s to send a warning on every check.
+            warning-cooldown: 1h
 
 logging:
     console:

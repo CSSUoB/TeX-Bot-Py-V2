@@ -515,6 +515,16 @@ class AutoCookieCheckingSettings(_BaseSettingsSchema):
         description="The interval of time between checking the MSL authentication cookie.",
         json_schema_extra={"requires_restart": True, "secret": False},
     )
+    warning_cooldown: TimeDelta = Field(
+        default=datetime.timedelta(hours=1),
+        description=(
+            "The minimum time between repeated warnings that the MSL authentication cookie "
+            "is not working, while it stays broken.\n"
+            "Use `0s` to send a warning on every check.\n"
+            "Is ignored if `enabled` **=** `false`."
+        ),
+        json_schema_extra={"requires_restart": False, "secret": False},
+    )
 
 
 class MSLSettings(_BaseSettingsSchema):

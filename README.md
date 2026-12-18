@@ -288,6 +288,7 @@ Where an old variable is not listed, [the example configuration file](tex-bot-de
 | `SU_PLATFORM_ACCESS_COOKIE`                  | `community-group:msl:auth-cookie`                        |
 | `AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING`    | `community-group:msl:auto-cookie-checking:enabled`       |
 | `AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_INTERVAL` | `community-group:msl:auto-cookie-checking:interval` |
+| `AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN` | `community-group:msl:auto-cookie-checking:warning-cooldown` |
 | `PING_COMMAND_EASTER_EGG_PROBABILITY`        | `commands:ping:easter-egg-probability`                   |
 | `STATISTICS_DAYS`                            | `commands:stats:lookback-days`                            |
 | `STATISTICS_ROLES`                           | `commands:stats:displayed-roles`                         |
