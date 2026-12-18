@@ -1,11 +1,11 @@
-description: Set up Python & uv, then install the chosen dependency groups from the lockfile
+description: Set up Python and uv, then install the chosen dependency groups from the lockfile
 
 inputs:
     sync-args:
         description: Arguments to pass to `uv sync`, to choose which dependency groups to install
         required: true
 
-name: Set up Python & uv
+name: Set up Python and uv
 
 outputs:
     hashed-python-version:

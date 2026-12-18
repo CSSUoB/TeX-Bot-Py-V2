@@ -46,7 +46,7 @@ jobs:
               with:
                 persist-credentials: false
 
-            - name: Set up Python & install Flake8 from locked dependencies
+            - name: Set up Python and install Flake8 from locked dependencies
               uses: $/.github/actions/setup-python-uv
               with:
                 sync-args: --only-group lint-format
@@ -74,7 +74,7 @@ jobs:
                 persist-credentials: false
 
             - id: setup-python-uv
-              name: Set up Python & install mypy from locked dependencies
+              name: Set up Python and install mypy from locked dependencies
               uses: $/.github/actions/setup-python-uv
               with:
                 sync-args: --no-group dev --group type-check ${{matrix.component == 'tests' && '--group=test'
@@ -126,7 +126,7 @@ jobs:
               with:
                 persist-credentials: false
 
-            - name: Set up Python & install PyMarkdown from locked dependencies
+            - name: Set up Python and install PyMarkdown from locked dependencies
               uses: $/.github/actions/setup-python-uv
               with:
                 sync-args: --only-group lint-format
@@ -150,7 +150,7 @@ jobs:
               with:
                 persist-credentials: false
 
-            - name: Set up Python & install pytest from locked dependencies
+            - name: Set up Python and install pytest from locked dependencies
               uses: $/.github/actions/setup-python-uv
               with:
                 sync-args: --no-group dev --group test
@@ -184,16 +184,10 @@ jobs:
               with:
                 persist-credentials: false
 
-            - id: setup-python-uv
-              name: Set up Python & install ruff from locked dependencies
+            - name: Set up Python and install ruff from locked dependencies
               uses: $/.github/actions/setup-python-uv
               with:
                 sync-args: --only-group lint-format
-
-            - uses: actions/cache@v6
-              with:
-                key: ruff|${{steps.setup-python-uv.outputs.hashed-python-version}}
-                path: ./.ruff_cache
 
             - name: Run ruff check
               run: uv run -- ruff check --no-fix --output-format=github

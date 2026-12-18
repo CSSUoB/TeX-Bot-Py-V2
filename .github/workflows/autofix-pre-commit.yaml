@@ -39,7 +39,7 @@ jobs:
               shell: bash
 
             - id: setup-python-uv
-              name: Set up Python & install prek from locked dependencies
+              name: Set up Python and install prek from locked dependencies
               uses: $/.github/actions/setup-python-uv
               with:
                 sync-args: --only-group pre-commit
