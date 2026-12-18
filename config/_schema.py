@@ -269,6 +269,17 @@ def _ensure_discord_webhook_url(value: HttpUrl) -> HttpUrl:
     return value
 
 
+def _ensure_https_url(value: HttpUrl) -> HttpUrl:
+    """Ensure the given URL is a secure HTTPS URL."""
+    if value.scheme != "https":
+        NOT_AN_HTTPS_URL_MESSAGE: str = (
+            "Value should be an HTTPS URL (beginning with 'https://')"
+        )
+        raise ValueError(NOT_AN_HTTPS_URL_MESSAGE)
+
+    return value
+
+
 def _ensure_matches(
     value: SecretStr, matcher: re.Pattern[str], expected_description: str
 ) -> SecretStr:
@@ -307,6 +318,7 @@ type DiscordTimeoutDuration = Annotated[
 ]
 type UniqueStrSequence = Annotated[tuple[str, ...], AfterValidator(_ensure_unique)]
 type DiscordWebhookURL = Annotated[HttpUrl, AfterValidator(_ensure_discord_webhook_url)]
+type HttpsURL = Annotated[HttpUrl, AfterValidator(_ensure_https_url)]
 type DiscordSnowflake = Annotated[int, Field(ge=10**16, lt=10**20)]
 type NormalisedLogLevel = Annotated[LogLevel, BeforeValidator(_parse_log_level)]
 
@@ -468,7 +480,7 @@ class DiscordSettings(_BaseSettingsSchema):
 class LinksSettings(_BaseSettingsSchema):
     """Settings holding the external links referenced within TeX-Bot's messages."""
 
-    purchase_membership: HttpUrl | None = Field(
+    purchase_membership: HttpsURL | None = Field(
         default=None,
         description=(
             "The link to the page where guests can purchase a full membership "
@@ -476,7 +488,7 @@ class LinksSettings(_BaseSettingsSchema):
         ),
         json_schema_extra={"requires_restart": False, "secret": False},
     )
-    membership_perks: HttpUrl | None = Field(
+    membership_perks: HttpsURL | None = Field(
         default=None,
         description=(
             "The link to the page where guests can find out information about the perks "
@@ -484,12 +496,12 @@ class LinksSettings(_BaseSettingsSchema):
         ),
         json_schema_extra={"requires_restart": False, "secret": False},
     )
-    moderation_policy: HttpUrl | None = Field(
+    moderation_policy: HttpsURL | None = Field(
         default=None,
         description="The link to your group's Discord guild moderation policy document.",
         json_schema_extra={"requires_restart": False, "secret": False},
     )
-    custom_discord_invite_link: HttpUrl | None = Field(
+    custom_discord_invite_link: HttpsURL | None = Field(
         default=None,
         description=(
             "A custom invite link to your group's Discord guild, "
@@ -542,7 +554,9 @@ class MSLSettings(_BaseSettingsSchema):
             AfterValidator(
                 lambda cookie: _ensure_matches(
                     cookie,
-                    re.compile(r"\A[\w-]{512,1024}\Z"),
+                    # NOTE: At most 1000 characters, because that is the longest value
+                    # the `/config set` command accepts.
+                    re.compile(r"\A[\w-]{512,1000}\Z"),
                     "an MSL authentication cookie",
                 )
             ),
@@ -640,6 +654,9 @@ class StatsCommandSettings(_BaseSettingsSchema):
         json_schema_extra={"requires_restart": False, "secret": False},
     )
     displayed_roles: UniqueStrSequence = Field(
+        # NOTE: At least one role, because the `/stats` bar charts cannot be drawn
+        # without any bars.
+        min_length=1,
         default=(
             "Committee",
             "Committee-Elect",

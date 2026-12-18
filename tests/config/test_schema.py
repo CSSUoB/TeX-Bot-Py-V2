@@ -32,6 +32,13 @@ REQUIRED_SETTINGS: Final[Mapping[str, object]] = {
     "discord": {"bot-token": VALID_BOT_TOKEN, "main-guild-id": VALID_MAIN_GUILD_ID}
 }
 
+LINK_SETTING_NAMES: Final[Sequence[str]] = (
+    "purchase-membership",
+    "membership-perks",
+    "moderation-policy",
+    "custom-discord-invite-link",
+)
+
 
 def _config(**overrides: object) -> Mapping[str, object]:  # noqa: CAR150
     """Build a valid raw configuration, with the given top-level sections replaced."""
@@ -601,6 +608,77 @@ class TestValueConstraints:
         with pytest.raises(ValidationError, match="unique"):
             SettingsSchema.model_validate(
                 _config(commands={"stats": {"displayed-roles": ["Member", "Member"]}})
+            )
+
+    @staticmethod
+    def test_an_empty_list_of_displayed_roles_is_rejected() -> None:
+        """Test that the `/stats` commands cannot be left with no roles to display."""
+        with pytest.raises(ValidationError, match="at least 1 item"):
+            SettingsSchema.model_validate(_config(commands={"stats": {"displayed-roles": []}}))
+
+    @staticmethod
+    @pytest.mark.parametrize("cookie_length", (512, 1000))
+    def test_msl_auth_cookie_accepts_its_length_range(cookie_length: int) -> None:
+        """Test that an MSL authentication cookie of 512 to 1000 characters is accepted."""
+        settings: SettingsSchema = SettingsSchema.model_validate(
+            _config(
+                **{
+                    "community-group": {
+                        "links": {},
+                        "msl": {"auth-cookie": "a" * cookie_length},
+                    }
+                }
+            )
+        )
+
+        assert settings.community_group.msl.auth_cookie is not None
+        assert (
+            len(settings.community_group.msl.auth_cookie.get_secret_value()) == cookie_length
+        )
+
+    @staticmethod
+    @pytest.mark.parametrize("cookie_length", (511, 1001))
+    def test_msl_auth_cookie_rejects_lengths_outside_its_range(cookie_length: int) -> None:
+        """
+        Test that an MSL authentication cookie outside 512 to 1000 characters is rejected.
+
+        The upper limit matches the longest value the `/config set` command accepts,
+        so that every valid cookie can be set from within Discord.
+        """
+        with pytest.raises(ValidationError, match="MSL authentication cookie"):
+            SettingsSchema.model_validate(
+                _config(
+                    **{
+                        "community-group": {
+                            "links": {},
+                            "msl": {"auth-cookie": "a" * cookie_length},
+                        }
+                    }
+                )
+            )
+
+    @staticmethod
+    @pytest.mark.parametrize("link_name", LINK_SETTING_NAMES)
+    def test_an_https_link_is_accepted(link_name: str) -> None:
+        """Test that each link setting accepts a secure HTTPS URL."""
+        settings: SettingsSchema = SettingsSchema.model_validate(
+            _config(**{"community-group": {"links": {link_name: "https://example.com/page"}}})
+        )
+
+        assert (
+            str(getattr(settings.community_group.links, link_name.replace("-", "_")))
+            == "https://example.com/page"
+        )
+
+    @staticmethod
+    @pytest.mark.parametrize("link_name", LINK_SETTING_NAMES)
+    def test_an_insecure_http_link_is_rejected(link_name: str) -> None:
+        """Test that each link setting rejects an insecure HTTP URL."""
+        with pytest.raises(ValidationError, match="HTTPS URL"):
+            SettingsSchema.model_validate(
+                _config(
+                    **{"community-group": {"links": {link_name: "http://example.com/page"}}}
+                )
             )
 
 
