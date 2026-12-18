@@ -305,6 +305,7 @@ A few differences are worth noting while migrating:
 
 * Lengths of time are now written largest-unit-first (`1h30m`, not `30m1h`), & a delay is no longer required to be at least one day
 * A comma-separated list, such as `STATISTICS_ROLES`, is now written as a [YAML list](https://yaml.org/spec/1.2.2/#collections)
+* Every `community-group:links` setting must begin with `https://`. A link written without it used to have `https://` added automatically, but is now rejected
 * The level of logs sent to your Discord log channel can now be changed with `logging:discord-channel:log-level`; it used to always be `WARNING`, which is still the default
 * `community-group:msl:auto-cookie-checking:interval` now defaults to `10m` (it used to be `24h`), so set it explicitly to keep the old behaviour
 * `commands:stats:lookback-days` must now be between `5` & `1826` (`STATISTICS_DAYS` only had to be at least `1`)
