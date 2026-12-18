@@ -124,7 +124,7 @@ The conditions for each [task](https://docs.pycord.dev/en/stable/ext/tasks) are 
 ## Deploying in Production
 
 The only supported way to deploy TeX-Bot in production is by using our pre-built [docker container](https://docs.docker.com/resources/what-container).
-It is can be pulled from the [GitHub Container Registry](https://docs.github.com/packages/working-with-a-github-packages-registry/working-with-the-container-registry) with this identifier: [`ghcr.io/CSSUoB/tex-bot-py-v2:latest`](https://github.com/CSSUoB/TeX-Bot-Py-V2/pkgs/container/tex-bot-py-v2).
+It is can be pulled from the [GitHub Container Registry](https://docs.github.com/packages/working-with-a-github-packages-registry/working-with-the-container-registry) with this identifier: [`ghcr.io/CSSUoB/tex-bot-py-v2:br-main`](https://github.com/CSSUoB/TeX-Bot-Py-V2/pkgs/container/tex-bot-py-v2).
 ([Here is an introduction](https://docs.docker.com/get-started/08_using_compose) on how to use a [docker-compose deployment](https://docs.docker.com/compose).)
 See [**Versioning**](#versioning) for the full list of available version tags for each release.
 
@@ -136,7 +136,7 @@ The container reads its configuration from `/app/data/tex-bot-deployment.yaml`, 
 ```yaml
 services:
   tex-bot:
-    image: ghcr.io/cssuob/tex-bot-py-v2:latest
+    image: ghcr.io/cssuob/tex-bot-py-v2:br-main
     volumes:
       - ./tex-bot-data:/app/data
 ```
