@@ -267,39 +267,8 @@ Only two [environment variables](https://wikipedia.org/wiki/Environment_variable
 Earlier versions of TeX-Bot were configured by [environment variables](https://wikipedia.org/wiki/Environment_variable), usually held in a `.env` file.
 Those are no longer read at all, & TeX-Bot will not start until a deployment configuration file exists (`tex-bot-deployment.yaml` by default) that sets at least `discord:bot-token` & `discord:main-guild-id`.
 
-Move each value into your `tex-bot-deployment.yaml`, using the table below.
-Where an old variable is not listed, [the example configuration file](tex-bot-deployment.example.yaml) names & explains every setting that exists.
-
-| Old environment variable                     | Configuration setting                                    |
-|----------------------------------------------|----------------------------------------------------------|
-| `DISCORD_BOT_TOKEN`                          | `discord:bot-token`                                      |
-| `DISCORD_GUILD_ID`                           | `discord:main-guild-id`                                  |
-| `DISCORD_LOG_CHANNEL_WEBHOOK_URL`            | `logging:discord-channel:webhook-url`                    |
-| `DISCORD_LOG_LEVEL`                          | `logging:discord-api:log-level` (& set `logging:discord-api:enabled` to `true`) |
-| `CONSOLE_LOG_LEVEL`                          | `logging:console:log-level`                              |
-| `GROUP_NAME`                                 | `community-group:full-name`                              |
-| `GROUP_SHORT_NAME`                           | `community-group:short-name`                             |
-| `PURCHASE_MEMBERSHIP_URL`                    | `community-group:links:purchase-membership`              |
-| `MEMBERSHIP_PERKS_URL`                       | `community-group:links:membership-perks`                 |
-| `MODERATION_DOCUMENT_URL`                    | `community-group:links:moderation-policy`                |
-| `CUSTOM_DISCORD_INVITE_URL`                  | `community-group:links:custom-discord-invite-link`       |
-| `MEMBERSHIP_DEPENDENT_ROLES`                 | `community-group:membership-dependent-roles`             |
-| `ORGANISATION_ID`                            | `community-group:msl:organisation-id`                    |
-| `SU_PLATFORM_ACCESS_COOKIE`                  | `community-group:msl:auth-cookie`                        |
-| `AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING`    | `community-group:msl:auto-cookie-checking:enabled`       |
-| `AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_INTERVAL` | `community-group:msl:auto-cookie-checking:interval` |
-| `AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN` | `community-group:msl:auto-cookie-checking:warning-cooldown` |
-| `PING_COMMAND_EASTER_EGG_PROBABILITY`        | `commands:ping:easter-egg-probability`                   |
-| `STATISTICS_DAYS`                            | `commands:stats:lookback-days`                            |
-| `STATISTICS_ROLES`                           | `commands:stats:displayed-roles`                         |
-| `MANUAL_MODERATION_WARNING_MESSAGE_LOCATION` | `commands:strike:performed-manually-warning-location`    |
-| `SEND_INTRODUCTION_REMINDERS`                | `reminders:send-introduction-reminders:enabled`          |
-| `SEND_INTRODUCTION_REMINDERS_DELAY`          | `reminders:send-introduction-reminders:delay`            |
-| `SEND_INTRODUCTION_REMINDERS_INTERVAL`       | `reminders:send-introduction-reminders:interval`         |
-| `SEND_GET_ROLES_REMINDERS`                   | `reminders:send-get-roles-reminders:enabled`             |
-| `SEND_GET_ROLES_REMINDERS_DELAY`             | `reminders:send-get-roles-reminders:delay`               |
-| `ADVANCED_SEND_GET_ROLES_REMINDERS_INTERVAL` | `reminders:send-get-roles-reminders:interval`            |
-| `AUTO_ADD_COMMITTEE_TO_THREADS`              | `auto-add-committee-to-threads`                          |
+Move each value into your `tex-bot-deployment.yaml`.
+[The example configuration file](tex-bot-deployment.example.yaml) names & explains every setting that exists.
 
 A few differences are worth noting while migrating:
 
