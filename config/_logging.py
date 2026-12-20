@@ -1,10 +1,4 @@
-"""
-Application of the logging configuration held within the settings.
-
-Logging is set up from the loaded settings rather than read directly from the
-environment, so that changing a log level within the configuration file takes effect
-upon the next reload without restarting TeX-Bot.
-"""
+"""Application of the logging configuration held within the settings."""
 
 import logging
 from typing import TYPE_CHECKING, NamedTuple
@@ -32,9 +26,7 @@ __all__: Sequence[str] = (
 )
 
 
-# NOTE: These hold the *names* of the loggers to retrieve, rather than the loggers
-# themselves, so `Final[str]` is the correct annotation despite what CAR201 infers
-# from the variable names.
+# NOTE: These hold logger names, not loggers, despite what CAR201 infers.
 LOGGER_NAME: Final[str] = "TeX-Bot"  # noqa: CAR201
 
 DISCORD_LOGGER_NAME: Final[str] = "discord"  # noqa: CAR201
@@ -46,10 +38,6 @@ logger: Final[Logger] = logging.getLogger(LOGGER_NAME)
 discord_logger: Final[Logger] = logging.getLogger(DISCORD_LOGGER_NAME)
 
 
-# NOTE: The name & avatar that logs are relayed into the Discord log channel under.
-# TeX-Bot's own name & avatar are only known once it has logged in to Discord, so a
-# placeholder is used until then. Held here, rather than only upon the handler, so
-# that the handler created afresh by each reload is given them too.
 class _DiscordLogChannelIdentity(NamedTuple):
     """The name & avatar that logs are relayed into the Discord log channel under."""
 
@@ -65,14 +53,6 @@ _discord_log_channel_identity: _DiscordLogChannelIdentity = _DiscordLogChannelId
 def _remove_handlers_of_type(
     target_logger: Logger, handler_type: type, *, excluding: type | None = None
 ) -> None:
-    """
-    Remove every handler of the given type from the given logger.
-
-    A subtype of that type may be excluded, because the logging module's own handler
-    hierarchy does not match the destinations they write to: `FileHandler` subclasses
-    `StreamHandler`, so removing every stream handler would otherwise also remove the
-    file handler that a different destination's settings are responsible for.
-    """
     existing_handler: Handler
     for existing_handler in tuple(target_logger.handlers):
         HANDLER_IS_EXCLUDED: bool = excluding is not None and isinstance(
@@ -84,9 +64,7 @@ def _remove_handlers_of_type(
 
 
 def _apply_console_logging_settings(logging_settings: LoggingSettings) -> None:
-    """Set up logging to the console output stream."""
-    # NOTE: Handlers are replaced rather than reconfigured in place, so that applying
-    # settings repeatedly (upon every reload) cannot accumulate duplicate handlers.
+    # NOTE: `FileHandler` subclasses `StreamHandler`.
     _remove_handlers_of_type(logger, logging.StreamHandler, excluding=logging.FileHandler)
 
     console_logging_handler: Handler = logging.StreamHandler()
@@ -100,7 +78,6 @@ def _apply_console_logging_settings(logging_settings: LoggingSettings) -> None:
 
 
 def _apply_discord_channel_logging_settings(logging_settings: LoggingSettings) -> None:
-    """Set up relaying of error logs to a Discord log channel."""
     _remove_handlers_of_type(logger, DiscordHandler)
 
     DISCORD_CHANNEL_LOGGING_SETTINGS: Final[DiscordChannelLoggingSettings | None] = (
@@ -127,13 +104,6 @@ def _apply_discord_channel_logging_settings(logging_settings: LoggingSettings) -
 
 
 def _apply_lowest_destination_log_level(logging_settings: LoggingSettings) -> None:
-    """
-    Set TeX-Bot's logger to the lowest log level of any destination it writes to.
-
-    The logger drops a record before any of its handlers see it, so each destination's
-    own level is set upon its handler, & the logger must let through every record that
-    at least one of those handlers will accept.
-    """
     LOG_LEVEL_NUMBERS: Final[Mapping[str, int]] = logging.getLevelNamesMapping()
 
     lowest_log_level: int = LOG_LEVEL_NUMBERS[logging_settings.console.log_level]
@@ -147,17 +117,13 @@ def _apply_lowest_destination_log_level(logging_settings: LoggingSettings) -> No
 
 
 def _apply_discord_api_logging_settings(logging_settings: LoggingSettings) -> None:
-    """Set up recording of the logs emitted by the Discord API wrapper."""
     _remove_handlers_of_type(discord_logger, logging.FileHandler)
 
     DISCORD_API_LOGGING_SETTINGS: Final[DiscordAPILoggingSettings] = (
         logging_settings.discord_api
     )
     if not DISCORD_API_LOGGING_SETTINGS.enabled:
-        # NOTE: The level is restored alongside the handler, so that disabling these logs
-        # after they have been enabled leaves the Discord API logger exactly as it began.
-        # Leaving a previously configured level in place would otherwise send every record
-        # meeting it to the root logger, now that propagation has been turned back on.
+        # NOTE: Stops records at the old level reaching the root logger.
         discord_logger.setLevel(logging.NOTSET)
         discord_logger.propagate = True
         return
@@ -178,9 +144,7 @@ def set_discord_log_channel_identity(display_name: str, avatar_url: str | None) 
     """
     Relay every log sent into the Discord log channel under the given name & avatar.
 
-    Called once TeX-Bot has logged in to Discord, which is when its own name & avatar
-    first become known. Applies to the handler already relaying logs, & to the one
-    created afresh by any later reload.
+    Called once TeX-Bot has logged in, when its own name & avatar become known.
     """
     global _discord_log_channel_identity  # noqa: PLW0603
 
@@ -203,17 +167,14 @@ def relay_start_up_error_to_discord_log_channel(
     """
     Send an error that stopped TeX-Bot from starting up to the Discord log channel.
 
-    Sent through a handler of its own, rather than through TeX-Bot's logger: logging
-    has not been set up at all when the configuration itself is invalid, & doing so
-    also keeps the error from being printed to the console a second time.
+    Uses its own handler, because logging is not set up yet when the configuration is
+    invalid.
     """
     start_up_error_handler: Handler = DiscordHandler(
         service_name=_discord_log_channel_identity.display_name,
         webhook_url=webhook_url,
         avatar_url=_discord_log_channel_identity.avatar_url,
-        # NOTE: Sent once, without waiting to retry, so that an unreachable webhook
-        # cannot hold up the error being raised for long.
-        rate_limit_retry=False,
+        rate_limit_retry=False,  # NOTE: So an unreachable webhook cannot delay start-up failing
         discord_timeout=3,
     )
     start_up_error_handler.setFormatter(
@@ -236,12 +197,7 @@ def relay_start_up_error_to_discord_log_channel(
 
 
 def apply_logging_settings(logging_settings: LoggingSettings) -> None:
-    """
-    Apply the given logging settings to every logger TeX-Bot writes to.
-
-    Safe to call repeatedly: existing handlers are replaced rather than added to,
-    so reloading the configuration cannot accumulate duplicate handlers.
-    """
+    """Apply the given logging settings, replacing any handlers added by an earlier call."""
     _apply_console_logging_settings(logging_settings)
     _apply_lowest_destination_log_level(logging_settings)
     _apply_discord_channel_logging_settings(logging_settings)

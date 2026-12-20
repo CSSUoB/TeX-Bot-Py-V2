@@ -28,10 +28,8 @@ logger: Final[Logger] = logging.getLogger("TeX-Bot")
 
 MAXIMUM_LISTED_SETTINGS: Final[int] = 20
 
-# NOTE: The greatest number of suggestions that Discord will display at once.
 MAXIMUM_AUTOCOMPLETE_SUGGESTIONS: Final[int] = 25
 
-# NOTE: The greatest number of characters Discord will accept within a single message.
 MAXIMUM_MESSAGE_LENGTH: Final[int] = 2000
 
 TRUNCATION_NOTICE: Final[str] = "\n...(truncated)"
@@ -40,7 +38,6 @@ _EMPTY_ERROR_DETAILS_BLOCK: Final[str] = "```\n\n```"
 
 
 def _truncated(message: str) -> str:
-    """Shorten the given message to the greatest length that Discord will accept."""
     if len(message) <= MAXIMUM_MESSAGE_LENGTH:
         return message
 
@@ -50,14 +47,6 @@ def _truncated(message: str) -> str:
 
 
 def _with_error_details(message: str, configuration_error: object) -> str:
-    """
-    Append the given error to the given message, within a code block.
-
-    The error is shortened where it would take the message beyond the greatest length
-    Discord will accept, because a message that is too long is refused in its entirety.
-    A configuration holding many errors would otherwise leave whoever ran the command
-    with no diagnostic at all, at exactly the moment one is most needed.
-    """
     AVAILABLE_LENGTH: Final[int] = (
         MAXIMUM_MESSAGE_LENGTH - len(message) - len(_EMPTY_ERROR_DETAILS_BLOCK)
     )
@@ -74,7 +63,6 @@ def _with_error_details(message: str, configuration_error: object) -> str:
 
 
 def _format_settings_list(settings_names: Iterable[str]) -> str:
-    """Format the given settings key paths into a bulleted list, truncated if very long."""
     SORTED_SETTINGS_NAMES: Final[Sequence[str]] = sorted(settings_names)
 
     listed_settings_names: Sequence[str] = SORTED_SETTINGS_NAMES[:MAXIMUM_LISTED_SETTINGS]
@@ -91,7 +79,6 @@ def _format_settings_list(settings_names: Iterable[str]) -> str:
 
 
 def _format_restart_required_warning(restart_required_settings: AbstractSet[str]) -> str:
-    """Format the warning that a change cannot take effect until TeX-Bot is restarted."""
     if not restart_required_settings:
         return ""
 
@@ -103,7 +90,6 @@ def _format_restart_required_warning(restart_required_settings: AbstractSet[str]
 
 
 def _format_removed_section_notice(removed_section_name: str | None) -> str:
-    """Format the notice that removing a setting also removed the section requiring it."""
     if removed_section_name is None:
         return ""
 
@@ -119,17 +105,8 @@ async def _autocomplete_get_settings_names(
     """
     Autocomplete callable that generates the configurable settings names, in order.
 
-    Every setting whose name contains what has been typed so far is suggested,
-    rather than only those beginning with it, because each name is prefixed with the
-    section holding it & so is rarely typed from its beginning.
-
-    NOTE: Returned as a sequence, rather than the set that every other autocomplete
-    callable returns, because these suggestions are alphabetically ordered & a set
-    would discard that ordering.
-
-    NOTE: Defined at module level, rather than as a staticmethod, because Pycord
-    fails to recognise a staticmethod referenced by its bare name from within its
-    own class body as a coroutine function, so never awaits the result.
+    NOTE: Defined at module level, because Pycord does not await a staticmethod
+    referenced from within its own class body.
     """
     TYPED_VALUE: Final[str] = str(ctx.value).strip().lower() if ctx.value else ""
 
@@ -141,8 +118,6 @@ async def _autocomplete_get_settings_names(
 
     return [
         discord.OptionChoice(name=setting_name, value=setting_name)
-        # NOTE: Sliced because Discord refuses a response holding more suggestions
-        # than it is willing to display.
         for setting_name in MATCHING_SETTINGS_NAMES[:MAXIMUM_AUTOCOMPLETE_SUGGESTIONS]
     ]
 
@@ -165,8 +140,7 @@ class ConfigCommandsCog(TeXBotBaseCog):
         """
         Definition & callback response of the "config reload" command.
 
-        Reads the configuration file again, applying every change that can be applied
-        without restarting TeX-Bot, and reporting any that cannot.
+        Applies every change that does not need a restart, and lists those that do.
         """
         await ctx.defer(ephemeral=True)
 
@@ -255,8 +229,6 @@ class ConfigCommandsCog(TeXBotBaseCog):
         setting_metadata: ConfigSettingMetadata
         try:
             setting_metadata = config.setting_metadata(setting_name)
-            # NOTE: A setting within a section that has been left out of the file
-            # entirely has no entry of its own, & is simply unset.
             CURRENT_VALUE: Final[object] = config.settings.as_flat_mapping().get(setting_name)
         except UnknownSettingError as unknown_setting_error:
             await self._respond_with_unknown_setting(ctx, unknown_setting_error)
@@ -280,9 +252,7 @@ class ConfigCommandsCog(TeXBotBaseCog):
             f"{config.format_setting_value(CURRENT_VALUE, secret=setting_metadata.secret)}"
         )
 
-        # NOTE: A setting holding nothing already says so, & saying that it holds its
-        # default as well would be saying the same thing twice. A setting awaiting a
-        # restart is running with its start-up value, which is not necessarily its default.
+        # NOTE: A value awaiting a restart runs with its start-up value, not its default.
         if (
             not IS_SET_WITHIN_FILE
             and CURRENT_VALUE is not None
@@ -290,10 +260,7 @@ class ConfigCommandsCog(TeXBotBaseCog):
         ):
             response_message += " _(default; not set within the configuration file)_"
 
-        # NOTE: The value shown above is the one TeX-Bot is running. Showing what the file
-        # holds alongside it is what stops an edit made since then from looking as though
-        # it had simply been ignored. The file is compared with the value last loaded from
-        # it, so that a value only awaiting a restart is not mistaken for such an edit.
+        # NOTE: Compared with the file value, so a value awaiting a restart is not an edit.
         if config.settings.file_has_changed():
             response_message += config.format_file_difference(
                 setting_name,
@@ -320,8 +287,6 @@ class ConfigCommandsCog(TeXBotBaseCog):
                 "\n\n:warning: Changing this setting requires TeX-Bot to be restarted."
             )
 
-        # NOTE: Shortened because the difference described above holds the error that
-        # reading an edited file raised, which has no bounded length of its own.
         await ctx.respond(_truncated(response_message), ephemeral=True)
 
     @config.command(
@@ -353,8 +318,7 @@ class ConfigCommandsCog(TeXBotBaseCog):
         """
         Definition & callback response of the "config set" command.
 
-        Writes a single setting into the configuration file & applies it. The new value
-        is validated first, so a value that would be rejected changes nothing at all.
+        Writes a single setting into the configuration file & applies it.
         """
         await ctx.defer(ephemeral=True)
 
@@ -379,8 +343,6 @@ class ConfigCommandsCog(TeXBotBaseCog):
             await self._respond_with_unusable_file(ctx, configuration_error)
             return
 
-        # NOTE: The value itself is deliberately not repeated back, so that setting a
-        # secret cannot leave a copy of it within a Discord channel.
         FORMATTED_NEW_VALUE: Final[str] = config.format_setting_value(
             config.settings.as_flat_file_mapping()[setting_name],
             secret=setting_metadata.secret,
@@ -415,11 +377,7 @@ class ConfigCommandsCog(TeXBotBaseCog):
         """
         Definition & callback response of the "config unset" command.
 
-        Removes a single setting from the configuration file, returning it to its
-        default value. A setting that is required cannot be removed, because the
-        configuration that removing it would produce is not one TeX-Bot could load.
-        Removing a setting that an optional section cannot be used without removes the
-        whole of that section with it.
+        Removes a single setting from the configuration file, returning it to its default.
         """
         await ctx.defer(ephemeral=True)
 
@@ -490,7 +448,6 @@ class ConfigCommandsCog(TeXBotBaseCog):
     async def _respond_with_unknown_setting(
         cls, ctx: TeXBotApplicationContext, unknown_setting_error: UnknownSettingError
     ) -> None:
-        """Explain that the named setting is not one that TeX-Bot has."""
         await ctx.respond(
             (
                 f":x: {unknown_setting_error}\n"
@@ -501,7 +458,6 @@ class ConfigCommandsCog(TeXBotBaseCog):
 
     @classmethod
     async def _respond_with_changed_file(cls, ctx: TeXBotApplicationContext) -> None:
-        """Explain that the configuration file has been edited since it was loaded."""
         logger.info("A change was refused because the configuration file had been edited.")
 
         await ctx.respond(
@@ -520,7 +476,6 @@ class ConfigCommandsCog(TeXBotBaseCog):
         setting_name: str,
         validation_error: SettingsValidationError,
     ) -> None:
-        """Explain that the given value was refused, & that nothing has been changed."""
         logger.warning("Change to %r rejected: %s", setting_name, validation_error)
 
         await ctx.respond(
@@ -538,7 +493,6 @@ class ConfigCommandsCog(TeXBotBaseCog):
     async def _respond_with_unusable_file(
         cls, ctx: TeXBotApplicationContext, configuration_error: Exception
     ) -> None:
-        """Explain that the configuration file itself could not be read or written."""
         logger.warning("Configuration file could not be used: %s", configuration_error)
 
         await ctx.respond(

@@ -1,14 +1,8 @@
 """
 Runtime access to the validated deployment configuration.
 
-Holds the currently-loaded configuration as a single immutable snapshot, replaced
-wholesale whenever the configuration is reloaded. Because a reload swaps one reference
-rather than mutating settings individually, no reader can ever observe a partially
-applied configuration, even if reloading fails partway through.
-
-A setting that requires a restart keeps the value TeX-Bot started with, however many
-times the configuration is reloaded. The value written within the file is held alongside
-it, & takes effect once TeX-Bot is restarted.
+A reload replaces the whole snapshot at once, so readers never see a half-applied
+configuration. A setting that requires a restart keeps its start-up value until then.
 """
 
 from typing import TYPE_CHECKING, override
@@ -51,12 +45,7 @@ __all__: Sequence[str] = ("SettingsAccessor",)
 
 
 class _LoadedSettings:
-    """
-    A validated configuration snapshot, paired with the document it was parsed from.
-
-    Holding both within a single immutable object allows a reload to replace them together,
-    by rebinding one reference, so the two can never disagree with one another.
-    """
+    """A validated configuration snapshot, paired with the document it was parsed from."""
 
     @override
     def __init__(
@@ -82,12 +71,7 @@ class _LoadedSettings:
 
     @property
     def running_snapshot(self) -> SettingsSchema:
-        """
-        The settings TeX-Bot is running with.
-
-        The same as the snapshot parsed from the document, except that every setting
-        requiring a restart holds the value TeX-Bot started with.
-        """
+        """The snapshot, with each setting that requires a restart at its start-up value."""
         return self._running_snapshot
 
 
@@ -98,9 +82,7 @@ def flatten_settings(model: BaseModel, prefix: str = "") -> Mapping[str, object]
     """
     Flatten a settings model into a mapping of colon-separated key paths to values.
 
-    Nested sections are expanded recursively, so that
-    `{"discord": {"bot-token": ...}}` becomes `{"discord:bot-token": ...}`,
-    matching the key paths used by the `/config` command.
+    For example, `{"discord": {"bot-token": ...}}` becomes `{"discord:bot-token": ...}`.
     """
     flattened_settings: dict[str, object] = {}
 
@@ -116,10 +98,7 @@ def flatten_settings(model: BaseModel, prefix: str = "") -> Mapping[str, object]
 
         NESTED_MODEL: type[BaseModel] | None = nested_settings_model_of(field)
         if NESTED_MODEL is not None:
-            # NOTE: An optional section left out of the file holds no value of its own;
-            # every setting within it is simply unset. Naming those settings, rather than
-            # the section holding them, keeps every key path reported by a reload one that
-            # the `/config` command recognises.
+            # NOTE: An omitted optional section lists each of its settings as unset.
             flattened_settings.update(
                 dict.fromkeys(setting_names_within(NESTED_MODEL, prefix=f"{KEY_PATH}:"))
             )
@@ -153,7 +132,6 @@ def _setting_value(model: BaseModel, field_names: Sequence[str]) -> object:
 def _with_setting_value[T: BaseModel](
     model: T, field_names: Sequence[str], value: object
 ) -> T:
-    """Return a copy of the given settings model, with a single setting replaced."""
     if len(field_names) == 1:
         return model.model_copy(update={field_names[0]: value})
 
@@ -167,7 +145,6 @@ def _with_setting_value[T: BaseModel](
 
 
 def _restart_setting_key_paths() -> AbstractSet[str]:
-    """Return the key path of every setting that requires a restart to take effect."""
     return {
         key_path
         for key_path, setting_metadata in get_settings_metadata().items()
@@ -178,13 +155,6 @@ def _restart_setting_key_paths() -> AbstractSet[str]:
 def _with_start_up_values_of_restart_settings(
     snapshot: SettingsSchema, start_up_snapshot: SettingsSchema
 ) -> SettingsSchema:
-    """
-    Return a copy of the given snapshot, holding the start-up value of every restart setting.
-
-    A setting requiring a restart is one that TeX-Bot reads only as it starts up, so
-    letting a reload replace it would leave the parts of TeX-Bot that read it once out
-    of step with those that read it on every use.
-    """
     running_snapshot: SettingsSchema = snapshot
 
     key_path: str
@@ -200,12 +170,7 @@ def _with_start_up_values_of_restart_settings(
 
 
 class SettingsAccessor:
-    """
-    Provides access to the validated configuration settings.
-
-    Settings are accessed by section, as attributes
-    (for example: `settings.discord.bot_token`).
-    """
+    """Provides access to the validated configuration settings."""
 
     @override
     def __init__(self) -> None:
@@ -220,7 +185,6 @@ class SettingsAccessor:
 
     @property
     def _current(self) -> _LoadedSettings:
-        """The currently-loaded configuration, raising if none has been loaded yet."""
         if self._loaded is None:
             raise SettingsNotLoadedError
 
@@ -233,25 +197,15 @@ class SettingsAccessor:
 
     @property
     def document(self) -> SettingsDocument:
-        """
-        The document that the currently-loaded configuration was parsed from.
-
-        Used to rewrite individual settings while keeping the order & quoting of the file
-        that a human wrote.
-        """
+        """The document that the currently-loaded configuration was parsed from."""
         return self._current.document
 
     def file_has_changed(self) -> bool:
         """
         Whether the configuration file differs from the configuration loaded from it.
 
-        Compared as the documents parse to, rather than as raw text, so that a file
-        rewritten with different line endings is not mistaken for one that was edited.
-        Comments are not compared, because TeX-Bot does not write them back.
-
-        A file that can no longer be read at all is reported as changed, rather than
-        raising: it certainly no longer holds the configuration that was loaded from it,
-        & saying so is what allows the caller to explain that instead of failing.
+        Compared as parsed values, so line endings & comments are ignored. A file that can
+        no longer be read counts as changed.
         """
         if self._loaded is None:
             return False
@@ -265,14 +219,8 @@ class SettingsAccessor:
         """
         Load the configuration file, replacing any previously loaded configuration.
 
-        Returns the set of settings key paths whose values differ from those previously
-        loaded. Every setting is reported as changed upon the very first load.
-
-        The previously loaded configuration is left untouched if the file cannot be read
-        or contains invalid settings, so that a bad edit cannot take a running bot down.
-
-        The very first configuration loaded is the one TeX-Bot starts with, so every
-        setting requiring a restart keeps its value from that load until TeX-Bot restarts.
+        Returns the key paths of the settings that changed (all of them on the first load).
+        The loaded configuration is kept if the file cannot be read or is invalid.
         """
         document: SettingsDocument = SettingsDocument.load(file_path)
 
@@ -292,10 +240,6 @@ class SettingsAccessor:
         if self._start_up_snapshot is None:
             self._start_up_snapshot = snapshot
 
-        # NOTE: Rebinding this single reference is what makes a reload atomic: every
-        # reader either sees the whole of the previous configuration, or the whole of the
-        # new one. Both the validation above & the file reading before it can raise, and
-        # neither will have left the currently-loaded configuration partially updated.
         self._loaded = _LoadedSettings(
             snapshot=snapshot,
             document=document,
@@ -312,31 +256,16 @@ class SettingsAccessor:
         }
 
     def as_flat_mapping(self) -> Mapping[str, object]:
-        """
-        Return every running setting, as a mapping of colon-separated key paths to values.
-
-        Used by the `/config` command to view settings by name. A setting requiring a
-        restart is given the value TeX-Bot started with, which is the one in use.
-        """
+        """Return every running setting, as a mapping of key paths to values."""
         return flatten_settings(self._current.running_snapshot)
 
     def as_flat_file_mapping(self) -> Mapping[str, object]:
-        """
-        Return every loaded setting, with the values held by the file when last loaded.
-
-        Unlike `as_flat_mapping()`, this includes the new value of any setting that will
-        not take effect until TeX-Bot is restarted.
-        """
+        """Return every setting as last read from the file, even those awaiting a restart."""
         return flatten_settings(self._current.snapshot)
 
     @property
     def values_awaiting_restart(self) -> Mapping[str, object]:
-        """
-        Every setting whose loaded value will not take effect until TeX-Bot is restarted.
-
-        Each is mapped to the value held by the file, which differs from the value that
-        TeX-Bot is running with.
-        """
+        """Every setting whose file value will not take effect until TeX-Bot is restarted."""
         RUNNING_SETTINGS: Final[Mapping[str, object]] = self.as_flat_mapping()
 
         return {

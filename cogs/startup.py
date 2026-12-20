@@ -37,11 +37,7 @@ class StartupCog(TeXBotBaseCog):
 
         Shortcut accessors should only be populated once TeX-Bot is ready to make API requests.
         """
-        # NOTE: Relaying error logs to a Discord log channel is set up from the loaded
-        # configuration (& re-applied upon every reload), rather than here. Attaching a
-        # handler here as well would relay every error twice, & once more for every
-        # gateway re-identify, because this listener runs again upon each reconnection.
-        # Only TeX-Bot's own name & avatar are filled in here, once they are known.
+        # NOTE: The Discord log handler is made by `config`; only its identity is set here.
         if self.bot.user:
             set_discord_log_channel_identity(
                 self.bot.user.name, self.bot.user.display_avatar.url

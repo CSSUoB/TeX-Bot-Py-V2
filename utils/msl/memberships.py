@@ -37,16 +37,11 @@ MEMBERS_LIST_URL_TEMPLATE: Final[str] = (
     "https://guildofstudents.com/organisation/memberlist/{organisation_id}/?sort=groups"
 )
 
-# NOTE: The cookie the SU platform handed back when it last refreshed the session, paired
-# with the configured cookie it was derived from. Holding both means that a cookie set by
-# `/config set` replaces this one, rather than being masked by it indefinitely.
+# NOTE: Paired with the configured cookie it came from, so a newly configured one replaces it.
 _refreshed_auth_cookie: tuple[str, str] | None = None
 
 _membership_list_cache: set[int] = set()
 
-# NOTE: The organisation ID that the cached members-list was fetched for. The organisation
-# ID can be changed by `/config set` without a restart, & a members-list fetched for one
-# organisation must never be used to accept members of another.
 _membership_list_cache_organisation_id: str | None = None
 
 
@@ -63,13 +58,6 @@ def msl_is_configured() -> bool:
 
 
 def _configured_auth_cookie() -> str:
-    """
-    Return the MSL authentication cookie held within the configuration.
-
-    Read upon every request, rather than held as a constant, so that a cookie replaced
-    by `/config set` (the expired-cookie case this setting exists for) takes effect
-    without TeX-Bot needing to be restarted.
-    """
     AUTH_COOKIE: Final[SecretStr | None] = settings.community_group.msl.auth_cookie
 
     if AUTH_COOKIE is None:
@@ -83,7 +71,6 @@ def _configured_auth_cookie() -> str:
 
 
 def _su_platform_web_cookies() -> Mapping[str, str]:
-    """Return the cookies that authenticate TeX-Bot to your group's MSL website."""
     CONFIGURED_AUTH_COOKIE: Final[str] = _configured_auth_cookie()
 
     if _refreshed_auth_cookie is not None and _refreshed_auth_cookie[0] == (
@@ -95,7 +82,6 @@ def _su_platform_web_cookies() -> Mapping[str, str]:
 
 
 def _members_list_url() -> str:
-    """Return the URL of your community group's members-list."""
     ORGANISATION_ID: Final[str | None] = settings.community_group.msl.organisation_id
 
     if ORGANISATION_ID is None:

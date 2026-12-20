@@ -1,10 +1,7 @@
 """
 Contains settings values and import & setup functions.
 
-Settings values are loaded from the `tex-bot-deployment.yaml` deployment configuration
-file, validated against the schema declared within `config._schema`. These values
-configure the functionality of TeX-Bot at run-time, and can be reloaded without
-restarting TeX-Bot, except for those settings that require a restart.
+Settings are loaded from the `tex-bot-deployment.yaml` deployment configuration file.
 """
 
 import importlib
@@ -96,16 +93,7 @@ def reload_settings(file_path: Path | None = None) -> ConfigReloadResult:
     """
     Reload the deployment configuration file, applying any settings that have changed.
 
-    Returns the settings key paths whose values have changed, along with the subset of
-    those that cannot take effect until TeX-Bot is restarted.
-
-    The configuration file is located afresh unless one is given explicitly. A change
-    written by `set_setting()` or `unset_setting()` names the file it was written into,
-    so that the change is always read back out of the file it was made to, rather than
-    out of whichever file would be located now.
-
-    The currently loaded configuration is left untouched if the file cannot be read or
-    contains invalid settings.
+    Returns the changed settings, and which of them need a restart to take effect.
     """
     CHANGED_SETTINGS: Final[AbstractSet[str]] = settings.reload(file_path)
 
@@ -114,8 +102,7 @@ def reload_settings(file_path: Path | None = None) -> ConfigReloadResult:
 
     return ConfigReloadResult(
         changed_settings=CHANGED_SETTINGS,
-        # NOTE: Only a setting whose new value differs from the one TeX-Bot started with
-        # needs a restart. Changing one back to its start-up value needs no restart.
+        # NOTE: A setting changed back to its start-up value needs no restart.
         restart_required_settings=frozenset(
             CHANGED_SETTINGS & settings.values_awaiting_restart.keys()
         ),
@@ -123,7 +110,6 @@ def reload_settings(file_path: Path | None = None) -> ConfigReloadResult:
 
 
 def _loaded_document() -> SettingsDocument | None:
-    """Return the configuration document currently loaded, if any configuration has been."""
     return settings.document if settings.is_loaded else None
 
 
@@ -131,14 +117,8 @@ def set_setting(setting_name: str, raw_value: str) -> ConfigReloadResult:
     """
     Change a single setting within the configuration file, then apply the change.
 
-    The new value is validated before the file is written, so a value that would be
-    rejected leaves both the file & the running configuration exactly as they were.
-
-    Changing a file that has been edited by hand since it was last loaded is refused,
-    so that a change is only ever made against the configuration TeX-Bot is running.
-
-    Returns the settings that changed as a result, along with the subset of those that
-    cannot take effect until TeX-Bot is restarted.
+    Nothing is written if the new value is invalid, or if the file has been edited by hand
+    since it was last loaded.
     """
     UPDATED_DOCUMENT: Final[SettingsDocument] = validated_document_with_setting_set(
         setting_name, parse_setting_value(setting_name, raw_value), _loaded_document()
@@ -153,15 +133,8 @@ def unset_setting(setting_name: str) -> ConfigReloadResult | None:
     """
     Remove a single setting from the configuration file, then apply its removal.
 
-    The setting returns to its default value. `None` is returned where the setting was
-    not written within the file to begin with, so nothing needed to be removed.
-
-    Removing a setting that is required leaves the file untouched, because the
-    configuration that removing it would produce is not valid. Removing a setting from a
-    file that has been edited by hand since it was last loaded is likewise refused.
-
-    Removing a setting that an optional section cannot be used without (such as
-    `logging:discord-channel:webhook-url`) removes the whole of that section with it.
+    Returns `None` if the setting was not in the file. Removing a setting that an optional
+    section needs (such as `logging:discord-channel:webhook-url`) removes that section.
     """
     UPDATED_DOCUMENT: Final[SettingsDocument | None] = validated_document_with_setting_removed(
         setting_name, _loaded_document()
@@ -176,13 +149,7 @@ def unset_setting(setting_name: str) -> ConfigReloadResult | None:
 
 
 def _webhook_url_written_within_file() -> str | None:
-    """
-    Return the Discord log channel webhook URL written within the configuration file.
-
-    Read from the file directly, rather than from the loaded settings, for use when
-    the configuration as a whole is not valid. `None` is returned where the file
-    cannot be read, or holds no webhook URL that is valid on its own.
-    """
+    """Return the webhook URL from the file itself, for use when the settings are invalid."""
     try:
         raw_settings: object = SettingsDocument.load().raw
     except SettingsFileNotFoundError, InvalidSettingsFileError, OSError:
@@ -205,9 +172,7 @@ def run_setup() -> None:
     """
     Execute the setup functions required before TeX-Bot can be run.
 
-    An error in the configuration that stops TeX-Bot from starting up is also sent to
-    the Discord log channel, where one can be found, so that it is seen by whoever
-    watches that channel rather than only by whoever can read the console.
+    A configuration error that stops start-up is also sent to the Discord log channel.
     """
     settings_validation_error: SettingsValidationError
     try:

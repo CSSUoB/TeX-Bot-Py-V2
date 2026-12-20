@@ -1,10 +1,4 @@
-"""
-Loading of the response messages that TeX-Bot sends into Discord.
-
-Messages are held separately from the deployment configuration: they are a body of
-content rather than a set of settings, so they live in their own JSON file and are
-neither validated by the settings schema nor editable through the `/config` command.
-"""
+"""Loading of the response messages that TeX-Bot sends into Discord."""
 
 import json
 import os
@@ -33,7 +27,6 @@ MESSAGES_FILE_PATH_ENVIRONMENT_VARIABLE_NAME: Final[str] = "MESSAGES_FILE_PATH"
 
 
 def _get_messages_file_path() -> Path:
-    """Locate the messages JSON file."""
     RAW_MESSAGES_FILE_PATH: Final[str | None] = os.getenv(
         MESSAGES_FILE_PATH_ENVIRONMENT_VARIABLE_NAME
     )
@@ -55,7 +48,6 @@ def _get_messages_file_path() -> Path:
 
 
 def _load_messages_file() -> Mapping[str, object]:
-    """Read & decode the messages JSON file."""
     JSON_DECODING_ERROR_MESSAGE: Final[str] = (
         "Messages JSON file must contain a JSON string that can be decoded "
         "into a Python dict object."
@@ -84,15 +76,12 @@ def _load_messages_file() -> Mapping[str, object]:
 
 
 def _get_message_set(raw_messages: Mapping[str, object], key: str) -> frozenset[str]:
-    """Retrieve a single set of messages from the decoded messages file."""
     if key not in raw_messages:
         raise MessagesJSONFileMissingKeyError(missing_key=key)
 
     value: object = raw_messages[key]
 
-    # NOTE: Requiring a list (rather than merely something iterable) also rejects a JSON
-    # object, which would otherwise be accepted & silently iterated as its own keys,
-    # and a bare string, which would be split into one message per character.
+    # NOTE: A JSON object or string would otherwise iterate as keys or characters.
     KEY_IS_VALID: Final[bool] = isinstance(value, list) and bool(value)
     if not KEY_IS_VALID:
         raise MessagesJSONFileValueError(dict_key=key, invalid_value=value)
@@ -118,12 +107,7 @@ class MessagesAccessor:
         return self._welcome_messages is not None and self._roles_messages is not None
 
     def reload(self) -> None:
-        """
-        Load the messages JSON file, replacing any previously loaded messages.
-
-        Both sets of messages are read before either is stored, so a malformed file
-        leaves any previously loaded messages untouched.
-        """
+        """Load the messages JSON file, keeping the old messages if it is invalid."""
         RAW_MESSAGES: Final[Mapping[str, object]] = _load_messages_file()
 
         WELCOME_MESSAGES: Final[frozenset[str]] = _get_message_set(
@@ -137,7 +121,6 @@ class MessagesAccessor:
         self._roles_messages = ROLES_MESSAGES
 
     def _get_loaded(self, messages: frozenset[str] | None) -> frozenset[str]:
-        """Return the given set of messages, raising if they have not been loaded."""
         if messages is None:
             MESSAGES_NOT_LOADED_MESSAGE: str = (
                 "Messages cannot be accessed before they have been loaded."

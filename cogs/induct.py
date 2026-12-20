@@ -105,8 +105,6 @@ class InductSendMessageCog(TeXBotBaseCog):
         ]
 
         if user_type != "member":
-            # NOTE: Both links are optional, so the sentence pointing at each one is left
-            # out entirely rather than sent holding a link that goes nowhere.
             PURCHASE_MEMBERSHIP_MESSAGE: Final[str] = (
                 f"Just head to {settings.community_group.links.purchase_membership}. "
                 if settings.community_group.links.purchase_membership is not None

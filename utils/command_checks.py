@@ -78,7 +78,7 @@ class CommandChecks:
         Instead, an error message will be sent to the user.
         """
 
-        # NOTE: The check function shares this decorator's name, so that `is_msl_is_configured_failure()` can identify it within a `CheckAnyFailure`
+        # NOTE: Named after the decorator, so `is_msl_is_configured_failure()` can identify it
         async def check_msl_is_configured(ctx: TeXBotApplicationContext) -> bool:  # noqa: ARG001
             return msl_is_configured()
 
@@ -100,7 +100,7 @@ class CommandChecks:
         executed. Instead, an error message will be sent to the user.
         """
 
-        # NOTE: The check function shares this decorator's name, so that `is_msl_auth_cookie_is_set_failure()` can identify it within a `CheckAnyFailure`
+        # NOTE: Named after the decorator, so `is_msl_auth_cookie_is_set_failure()` can identify it
         async def check_msl_auth_cookie_is_set(ctx: TeXBotApplicationContext) -> bool:  # noqa: ARG001
             return msl_auth_cookie_is_set()
 

@@ -241,8 +241,6 @@ class BaseStrikeCog(TeXBotBaseCog):
     async def _send_strike_user_message(
         self, strike_user: discord.abc.Messageable, member_strikes: DiscordMemberStrikes
     ) -> None:
-        # NOTE: The link to the moderation document is optional, so the sentence pointing
-        # at it is left out entirely rather than sent holding a link that goes nowhere.
         MODERATION_POLICY_MESSAGE: Final[str] = (
             f"To find what moderation action corresponds to which strike level, "
             f"you can view "

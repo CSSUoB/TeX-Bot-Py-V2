@@ -32,7 +32,7 @@ if IMPORTED_BY_MYPY_OR_PYTEST:
 else:
     import config
 
-    # NOTE: Django's own tools (such as `django-admin makemigrations`) import these settings without TeX-Bot's configuration having been loaded first, so it must be loaded here
+    # NOTE: Django's own tools import these settings before the configuration is loaded
     if not config.settings.is_loaded:
         config.reload_settings()
 
