@@ -151,10 +151,17 @@ class MakeMemberBaseCog(TeXBotBaseCog):
             )
         else:
             if guest_role not in discord_member.roles:
-                await discord_member.add_roles(
-                    guest_role,
-                    reason=f"{discord_member} used TeX-Bot to become a member",
-                )
+                try:
+                    await discord_member.add_roles(
+                        guest_role,
+                        reason=f"{discord_member} used TeX-Bot to become a member",
+                    )
+                except discord.HTTPException as http_exception_error:
+                    logger.warning(
+                        'Failed to add the "Guest" role to member with ID %s: %s',
+                        discord_member.id,
+                        http_exception_error,
+                    )
 
         try:
             applicant_role: discord.Role = await self.bot.applicant_role
@@ -162,10 +169,17 @@ class MakeMemberBaseCog(TeXBotBaseCog):
             pass
         else:
             if applicant_role in discord_member.roles:
-                await discord_member.remove_roles(
-                    applicant_role,
-                    reason=f"{discord_member} used TeX-Bot to become a member",
-                )
+                try:
+                    await discord_member.remove_roles(
+                        applicant_role,
+                        reason=f"{discord_member} used TeX-Bot to become a member",
+                    )
+                except discord.HTTPException as http_exception_error:
+                    logger.warning(
+                        'Failed to remove the "Applicant" role from member with ID %s: %s',
+                        discord_member.id,
+                        http_exception_error,
+                    )
 
         return MakeMemberStatus.SUCCESS, "Successfully made you a member!"
 
@@ -289,7 +303,7 @@ class MakeMemberModal(Modal):
             )
             return
 
-        await interaction.response.defer(ephemeral=True)
+        await interaction.response.defer(ephemeral=True, invisible=False)
 
         _, message = await self.cog.perform_make_member(
             user=interaction.user, raw_group_member_id=raw_student_id
