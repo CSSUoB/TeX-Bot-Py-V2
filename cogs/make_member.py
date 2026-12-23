@@ -9,7 +9,6 @@ lazy from logging import Logger
 lazy from typing import Final
 
 import discord
-lazy from django.core.exceptions import ValidationError
 
 from config import settings
 from utils import CommandChecks, TeXBotBaseCog
