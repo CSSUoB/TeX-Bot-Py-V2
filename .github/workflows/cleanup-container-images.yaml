@@ -3,6 +3,13 @@ name: Clean up old container images
 "on":
     schedule:
         - cron: 0 3 * * 1
+    workflow_dispatch:
+        inputs:
+            dry-run:
+                default: true
+                description: Only list the images that would be deleted
+                required: false
+                type: boolean
 
 concurrency:  # yamllint disable-line rule:key-ordering
     cancel-in-progress: false
@@ -35,6 +42,7 @@ jobs:
               with:
                 delete-orphaned-images: true
                 delete-tags: pr-*
+                dry-run: ${{inputs.dry-run}}
                 exclude-tags: ${{steps.find-tags-to-keep.outputs.tags}}
                 package: tex-bot-py-v2
 
@@ -42,6 +50,7 @@ jobs:
               uses: dataaxiom/ghcr-cleanup-action@v1.3.0
               with:
                 delete-untagged: true
+                dry-run: ${{inputs.dry-run}}
                 older-than: 30 days
                 package: tex-bot-py-v2
                 validate: true
