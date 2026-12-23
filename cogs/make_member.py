@@ -100,7 +100,6 @@ class MakeMemberCommandCog(TeXBotBaseCog):
             f"{raw_group_member_id!r} is not a valid {self.bot.group_member_id_type} ID."
         )
 
-        # NOTE: "\d" also matches non-ASCII digits, which would bypass the already-used ID check
         if not re.fullmatch(r"\A[0-9]{7}\Z", raw_group_member_id):
             await self.command_send_error(ctx, message=(INVALID_GROUP_MEMBER_ID_MESSAGE))
             return
