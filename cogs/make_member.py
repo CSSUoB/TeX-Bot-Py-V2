@@ -124,7 +124,7 @@ class MakeMemberCommandCog(TeXBotBaseCog):
 
             if await GroupMadeMember.objects.filter(
                 hashed_group_member_id=GroupMadeMember.hash_group_member_id(
-                    raw_group_member_id, self.bot.group_member_id_type
+                    group_member_id, self.bot.group_member_id_type
                 )
             ).aexists():
                 await ctx.followup.send(
