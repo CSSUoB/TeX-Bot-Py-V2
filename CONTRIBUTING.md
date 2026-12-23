@@ -485,7 +485,7 @@ To create a response button, follow these steps:
 
    Alternatively, the button callback methods can be kept lightweight, with processing continuing inside the original cog method that sent the buttons.
    In this case, each button callback method only removes the buttons from the message, while the original cog method waits for the button [interaction](TERMINOLOGY.md#interactions) using `self.bot.wait_for()`.
-   The value of `button_interaction.data["custom_id"]` can then be checked to decide how to continue.
+   The value of `button_interaction.custom_id` can then be checked to decide how to continue.
 
    Example button callback method:
 
@@ -512,17 +512,16 @@ To create a response button, follow these steps:
            interaction.type == discord.InteractionType.component
            and interaction.user == ctx.user
            and interaction.channel == ctx.channel
-           and "custom_id" in interaction.data
-           and interaction.data["custom_id"] in {"confirm_yes", "confirm_no"}
+           and interaction.custom_id in {"confirm_yes", "confirm_no"}
        ),
    )
 
-   if button_interaction.data["custom_id"] == "confirm_no":  # type: ignore[index, typeddict-item]
+   if button_interaction.custom_id == "confirm_no":
        await button_interaction.edit_original_response(content="Action cancelled.", view=None)
        return
    ```
 
-   See the `/strike` [command](TERMINOLOGY.md#application-commands) for a full example ([command handler](https://github.com/CSSUoB/TeX-Bot-Py-V2/blob/9376f67561cbdd7016fba7ea0c84372e1782f0e6/cogs/strike.py#L110-L145), [follow-up handling](https://github.com/CSSUoB/TeX-Bot-Py-V2/blob/9376f67561cbdd7016fba7ea0c84372e1782f0e6/cogs/strike.py#L296-L323)).
+   See the `/strike` [command](TERMINOLOGY.md#application-commands) for a full example ([command handler](https://github.com/CSSUoB/TeX-Bot-Py-V2/blob/bc7de38691f2df90e2fb58dd185b000da67bb81d/cogs/strike.py#L94-L130), [follow-up handling](https://github.com/CSSUoB/TeX-Bot-Py-V2/blob/bc7de38691f2df90e2fb58dd185b000da67bb81d/cogs/strike.py#L287-L320)).
 
 4. Test the Button
    * Run the bot with your changes and ensure the buttons appear and function as expected.
