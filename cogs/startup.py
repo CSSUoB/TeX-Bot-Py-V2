@@ -111,7 +111,7 @@ class StartupCog(TeXBotBaseCog):
                 )
             )
             if not manual_moderation_warning_message_location_exists:
-                logger.critical(
+                logger.error(
                     (
                         "The channel %s does not exist, so cannot be used as the location "
                         "for sending manual-moderation warning messages"
@@ -132,6 +132,5 @@ class StartupCog(TeXBotBaseCog):
                         ),
                         repr("DM"),
                     )
-                await self.bot.close()
 
         logger.info("Ready! Logged in as %s", self.bot.user)

@@ -12,9 +12,9 @@
 # `<weeks>w<days>d<hours>h<minutes>m<seconds>s`, so `1h30m`, `2d` and `1w` are all
 # valid. Capital letters & spaces are ignored, so `1H 30M` is also valid.
 # Every part must carry its unit, so a bare `24` is rejected rather than being read as
-# 24 seconds. The `interval` of a recurring task must be longer than zero, because a
-# task set to repeat every `0s` would run continuously without ever pausing; the same
-# applies to the strike `timeout-duration`, because a `0s` timeout would apply no
+# 24 seconds. The `interval` of a recurring task must be longer than 3 seconds, so that
+# a mistyped one cannot flood your members or your MSL website. The strike
+# `timeout-duration` must be longer than zero, because a `0s` timeout would apply no
 # moderation action at all.
 #
 # Run `/config reload` after editing this file to apply your changes.

@@ -36,6 +36,15 @@ TRUNCATION_NOTICE: Final[str] = "\n...(truncated)"
 
 _EMPTY_ERROR_DETAILS_BLOCK: Final[str] = "```\n\n```"
 
+MANUAL_MODERATION_WARNING_LOCATION_SETTING_NAME: Final[str] = (
+    "commands:strike:performed-manually-warning-location"
+)
+
+CHANNEL_SETTINGS_NAMES: Final[AbstractSet[str]] = {
+    MANUAL_MODERATION_WARNING_LOCATION_SETTING_NAME,
+    "commands:strike:reported-message-destination-channel",
+}
+
 
 def _truncated(message: str) -> str:
     if len(message) <= MAXIMUM_MESSAGE_LENGTH:
@@ -322,6 +331,10 @@ class ConfigCommandsCog(TeXBotBaseCog):
         """
         await ctx.defer(ephemeral=True)
 
+        if self._names_missing_channel(setting_name, raw_value):
+            await self._respond_with_missing_channel(ctx, setting_name)
+            return
+
         reload_result: ConfigReloadResult
         try:
             setting_metadata: ConfigSettingMetadata = config.setting_metadata(setting_name)
@@ -440,6 +453,44 @@ class ConfigCommandsCog(TeXBotBaseCog):
                     )
                 }"
                 f"{_format_restart_required_warning(reload_result.restart_required_settings)}"
+            ),
+            ephemeral=True,
+        )
+
+    def _names_missing_channel(self, setting_name: str, raw_value: str) -> bool:
+        if setting_name not in CHANNEL_SETTINGS_NAMES:
+            return False
+
+        CHANNEL_NAME: Final[object] = config.parse_setting_value(setting_name, raw_value)
+
+        if not CHANNEL_NAME:  # NOTE: Left for the settings validation to reject
+            return False
+
+        if (
+            setting_name == MANUAL_MODERATION_WARNING_LOCATION_SETTING_NAME
+            and CHANNEL_NAME == "DM"
+        ):
+            return False
+
+        return discord.utils.get(self.bot.main_guild.text_channels, name=CHANNEL_NAME) is None
+
+    @classmethod
+    async def _respond_with_missing_channel(
+        cls, ctx: TeXBotApplicationContext, setting_name: str
+    ) -> None:
+        logger.warning("Change to %r rejected: no text channel has that name.", setting_name)
+
+        DM_HINT: Final[str] = (
+            " Use `DM` (in capitals) to send the messages to DMs instead."
+            if setting_name == MANUAL_MODERATION_WARNING_LOCATION_SETTING_NAME
+            else ""
+        )
+
+        await ctx.respond(
+            (
+                f":x: **`{setting_name}`** was **not** changed, because no text channel "
+                "in this server has that name. Nothing has been changed.\n"
+                f"Write the channel's name exactly, without the `#`.{DM_HINT}"
             ),
             ephemeral=True,
         )

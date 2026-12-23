@@ -65,6 +65,7 @@ __all__: Sequence[str] = (
     "get_settings_file_path",
     "get_settings_metadata",
     "messages",
+    "parse_setting_value",
     "reload_settings",
     "run_setup",
     "set_discord_log_channel_identity",

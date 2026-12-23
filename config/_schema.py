@@ -126,6 +126,9 @@ _TIME_DELTA_MATCHER: re.Pattern[str] = re.compile(
 # NOTE: See <https://docs.discord.com/developers/resources/guild#guild-member-object>.
 MAXIMUM_DISCORD_TIMEOUT_DURATION: Final[datetime.timedelta] = datetime.timedelta(days=28)
 
+# NOTE: Stops a mistyped interval flooding members with reminders, or the MSL website.
+TASK_INTERVAL_LOWER_LIMIT: Final[datetime.timedelta] = datetime.timedelta(seconds=3)
+
 
 def _parse_time_delta(value: object) -> object:
     """
@@ -176,6 +179,16 @@ def _ensure_positive_time_delta(value: datetime.timedelta) -> datetime.timedelta
             "Value should be a delay/interval string describing a duration longer than zero"
         )
         raise ValueError(NON_POSITIVE_TIME_DELTA_MESSAGE)
+
+    return value
+
+
+def _ensure_long_enough_task_interval(value: datetime.timedelta) -> datetime.timedelta:
+    if value <= TASK_INTERVAL_LOWER_LIMIT:
+        TOO_SHORT_TASK_INTERVAL_MESSAGE: str = (
+            "Value should be an interval string describing a duration longer than 3 seconds"
+        )
+        raise ValueError(TOO_SHORT_TASK_INTERVAL_MESSAGE)
 
     return value
 
@@ -233,10 +246,10 @@ def _ensure_unique(value: tuple[str, ...]) -> tuple[str, ...]:
 
 
 type TimeDelta = Annotated[datetime.timedelta, BeforeValidator(_parse_time_delta)]
-type PositiveTimeDelta = Annotated[
+type TaskInterval = Annotated[
     datetime.timedelta,
     BeforeValidator(_parse_time_delta),
-    AfterValidator(_ensure_positive_time_delta),
+    AfterValidator(_ensure_long_enough_task_interval),
 ]
 type DiscordTimeoutDuration = Annotated[
     datetime.timedelta,
@@ -440,7 +453,7 @@ class AutoCookieCheckingSettings(_BaseSettingsSchema):
         ),
         json_schema_extra={"requires_restart": True, "secret": False},
     )
-    interval: PositiveTimeDelta = Field(
+    interval: TaskInterval = Field(
         default=datetime.timedelta(minutes=10),
         description="The interval of time between checking the MSL authentication cookie.",
         json_schema_extra={"requires_restart": True, "secret": False},
@@ -668,7 +681,7 @@ class SendIntroductionRemindersSettings(_BaseSettingsSchema):
         ),
         json_schema_extra={"requires_restart": False, "secret": False},
     )
-    interval: PositiveTimeDelta = Field(
+    interval: TaskInterval = Field(
         default=datetime.timedelta(hours=6),
         description=(
             "The interval of time between sending out reminders to Discord members "
@@ -700,7 +713,7 @@ class ReminderSettings(_BaseSettingsSchema):
         ),
         json_schema_extra={"requires_restart": False, "secret": False},
     )
-    interval: PositiveTimeDelta = Field(
+    interval: TaskInterval = Field(
         default=datetime.timedelta(hours=24),
         description=(
             "The interval of time between checking for Discord members "

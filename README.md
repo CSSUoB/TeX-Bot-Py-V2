@@ -214,8 +214,7 @@ Some of the more commonly changed ones are:
   * This [session cookie](https://wikipedia.org/wiki/HTTP_cookie#Session_cookie) will [authenticate](https://wikipedia.org/wiki/Authentication) TeX-Bot to view your group's members list on the SU platform, as if it were [logged in to the website](https://wikipedia.org/wiki/Login_session) as a Committee member.
   * This can be [extracted from your web-browser](https://wikihow.com/View-Cookies), after logging in to view your members list yourself.
     It will most likely be listed as a [cookie](https://wikipedia.org/wiki/HTTP_cookie) named `.AspNet.SharedCookie`.
-  * Leaving this unset disables SU platform access.
-    Note that this will cause many commands & scheduled tasks to fail when they are used at runtime.
+  * Commands & tasks that use your group's MSL website are turned off until both this & `community-group:msl:organisation-id` are set, except `/check-su-platform-authorisation`, which only needs the cookie.
 
 > [!NOTE]
 > Settings are written in kebab-case & nested into sections.
@@ -261,25 +260,6 @@ Only two [environment variables](https://wikipedia.org/wiki/Environment_variable
   Defaults to `tex-bot-deployment.yaml` within the repository root
 * `MESSAGES_FILE_PATH`: The location of [the messages file](messages.json), holding the welcome & roles messages TeX-Bot sends.
   Defaults to `messages.json` within the repository root
-
-#### Migrating From an Older Version
-
-Earlier versions of TeX-Bot were configured by [environment variables](https://wikipedia.org/wiki/Environment_variable), usually held in a `.env` file.
-Those are no longer read at all, & TeX-Bot will not start until a deployment configuration file exists (`tex-bot-deployment.yaml` by default) that sets at least `discord:bot-token` & `discord:main-guild-id`.
-
-Move each value into your `tex-bot-deployment.yaml`.
-[The example configuration file](tex-bot-deployment.example.yaml) names & explains every setting that exists.
-
-A few differences are worth noting while migrating:
-
-* Lengths of time are now written largest-unit-first (`1h30m`, not `30m1h`), & a delay is no longer required to be at least one day
-* A comma-separated list, such as `STATISTICS_ROLES`, is now written as a [YAML list](https://yaml.org/spec/1.2.2/#collections)
-* Every `community-group:links` setting must begin with `https://`. A link written without it used to have `https://` added automatically, but is now rejected
-* The level of logs sent to your Discord log channel can now be changed with `logging:discord-channel:log-level`; it used to always be `WARNING`, which is still the default
-* `community-group:msl:auto-cookie-checking:interval` now defaults to `10m` (it used to be `24h`), so set it explicitly to keep the old behaviour
-* `commands:stats:lookback-days` must now be between `5` & `1826` (`STATISTICS_DAYS` only had to be at least `1`)
-* `community-group:msl:organisation-id` & `community-group:msl:auth-cookie` are now optional (`ORGANISATION_ID` & `SU_PLATFORM_ACCESS_COOKIE` used to be required).
-  Commands & tasks that use your group's MSL website are turned off until both are set, except `/check-su-platform-authorisation`, which only needs the cookie
 
 ### Running The Bot
 

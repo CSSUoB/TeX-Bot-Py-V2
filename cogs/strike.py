@@ -458,11 +458,12 @@ class ManualModerationCog(BaseStrikeCog):
 
     async def get_confirmation_message_channel(
         self, user: discord.User | discord.Member
-    ) -> discord.DMChannel | discord.TextChannel:
+    ) -> discord.DMChannel | discord.TextChannel | None:
         """
         Retrieve the correct channel to send the strike confirmation message to.
 
-        This is based upon the STRIKE_PERFORMED_MANUALLY_WARNING_LOCATION config setting value.
+        This is based upon the `commands:strike:performed-manually-warning-location` setting.
+        Returns `None` if that setting names a channel that does not exist.
         """
         if settings.commands.strike.performed_manually_warning_location == "DM":
             if user.bot:
@@ -504,13 +505,13 @@ class ManualModerationCog(BaseStrikeCog):
             name=settings.commands.strike.performed_manually_warning_location,
         )
         if not guild_confirmation_message_channel:
-            CHANNEL_DOES_NOT_EXIST_MESSAGE: Final[str] = (
-                "The channel "
-                f"""{settings.commands.strike.performed_manually_warning_location!r} """
-                "does not exist, so cannot be used as the location "
-                "for sending manual-moderation warning messages"
+            logger.error(
+                "The channel %r does not exist, so cannot be used as the location "
+                "for sending manual-moderation warning messages. "
+                "A manually applied moderation action has not been tracked.",
+                settings.commands.strike.performed_manually_warning_location,
             )
-            raise StrikeTrackingError(CHANNEL_DOES_NOT_EXIST_MESSAGE)
+            return None
 
         return guild_confirmation_message_channel
 
@@ -557,7 +558,7 @@ class ManualModerationCog(BaseStrikeCog):
 
         fetch_log_channel_error: RuntimeError
         try:
-            confirmation_message_channel: discord.DMChannel | discord.TextChannel = (
+            confirmation_message_channel: discord.DMChannel | discord.TextChannel | None = (
                 await self.get_confirmation_message_channel(applied_action_user)
                 if applied_action_user != strike_user
                 else await self.bot.fetch_log_channel()
@@ -566,6 +567,9 @@ class ManualModerationCog(BaseStrikeCog):
             raise StrikeTrackingError(
                 str(fetch_log_channel_error)
             ) from fetch_log_channel_error
+
+        if confirmation_message_channel is None:
+            return
 
         member_strikes: DiscordMemberStrikes = (
             await DiscordMemberStrikes.objects.aget_or_create(

@@ -221,7 +221,7 @@ class TestZeroLengthDurations:
         would cause that task to run continuously without ever pausing. Rejecting only
         the empty string is not enough, because `0s` is written deliberately.
         """
-        with pytest.raises(ValidationError, match="longer than zero"):
+        with pytest.raises(ValidationError, match="longer than 3 seconds"):
             SettingsSchema.model_validate(
                 _config(reminders={"send-get-roles-reminders": {"interval": raw_duration}})
             )
@@ -233,18 +233,18 @@ class TestZeroLengthDurations:
             {
                 "community-group": {
                     "links": {},
-                    "msl": {"auto-cookie-checking": {"interval": "0s"}},
+                    "msl": {"auto-cookie-checking": {"interval": "3s"}},
                 }
             },
-            {"reminders": {"send-introduction-reminders": {"interval": "0s"}}},
-            {"reminders": {"send-get-roles-reminders": {"interval": "0s"}}},
+            {"reminders": {"send-introduction-reminders": {"interval": "3s"}}},
+            {"reminders": {"send-get-roles-reminders": {"interval": "3s"}}},
         ),
     )
-    def test_every_task_interval_rejects_a_zero_length_duration(
+    def test_every_task_interval_must_be_longer_than_3_seconds(
         raw_settings: Mapping[str, object],
     ) -> None:
-        """Test that no recurring task can be configured to loop without pausing."""
-        with pytest.raises(ValidationError, match="longer than zero"):
+        """Test that no recurring task can be configured to repeat every 3 seconds or less."""
+        with pytest.raises(ValidationError, match="longer than 3 seconds"):
             SettingsSchema.model_validate({**REQUIRED_SETTINGS, **raw_settings})
 
     @staticmethod

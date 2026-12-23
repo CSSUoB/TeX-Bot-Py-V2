@@ -1,6 +1,7 @@
 """Test suite for the "/config" command group."""
 
 import asyncio
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast, override
 
 import pytest
@@ -307,6 +308,90 @@ class TestSettingsAwaitingRestart:
         assert "`CSS`" in context.responses[0]
         assert "(default" not in context.responses[0]
         assert "The configuration file changes this to" in context.responses[0]
+
+
+class TestSettingsNamingAChannel:
+    """Test case for changing a setting that holds the name of a Discord channel."""
+
+    @staticmethod
+    def _run_config_set(
+        config_commands_cog: type[ConfigCommandsCog], setting_name: str, raw_value: str
+    ) -> Sequence[str]:
+        """Run `/config set` within a server whose only text channel is "#general"."""
+        context: _RecordingApplicationContext = _RecordingApplicationContext()
+        asyncio.run(
+            config_commands_cog.set.callback(
+                config_commands_cog(
+                    bot=cast(
+                        "TeXBot",
+                        SimpleNamespace(
+                            main_guild=SimpleNamespace(
+                                text_channels=[SimpleNamespace(name="general")]
+                            )
+                        ),
+                    )
+                ),
+                context,
+                setting_name,
+                raw_value,
+            )
+        )
+
+        return context.responses
+
+    @pytest.mark.parametrize(
+        ("setting_name", "raw_value"),
+        (
+            ("commands:strike:performed-manually-warning-location", "no-such-channel"),
+            ("commands:strike:performed-manually-warning-location", "#general"),
+            ("commands:strike:performed-manually-warning-location", "dm"),
+            ("commands:strike:reported-message-destination-channel", "no-such-channel"),
+            ("commands:strike:reported-message-destination-channel", "DM"),
+        ),
+    )
+    def test_a_channel_that_does_not_exist_is_refused(
+        self,
+        run_config_reload: ConfigReloadRunner,
+        config_commands_cog: type[ConfigCommandsCog],
+        setting_name: str,
+        raw_value: str,
+    ) -> None:
+        """Test that naming a channel that does not exist leaves the file unchanged."""
+        run_config_reload(MINIMAL_CONFIG)
+
+        RESPONSES: Final[Sequence[str]] = self._run_config_set(
+            config_commands_cog, setting_name, raw_value
+        )
+
+        assert len(RESPONSES) == 1
+        assert "no text channel in this server has that name" in RESPONSES[0]
+        assert config.settings.file_path.read_text(encoding="utf-8") == MINIMAL_CONFIG
+
+    @pytest.mark.parametrize(
+        ("setting_name", "raw_value"),
+        (
+            ("commands:strike:performed-manually-warning-location", "general"),
+            ("commands:strike:performed-manually-warning-location", "DM"),
+            ("commands:strike:reported-message-destination-channel", "general"),
+        ),
+    )
+    def test_a_channel_that_exists_is_accepted(
+        self,
+        run_config_reload: ConfigReloadRunner,
+        config_commands_cog: type[ConfigCommandsCog],
+        setting_name: str,
+        raw_value: str,
+    ) -> None:
+        """Test that an existing channel, or `DM` where it is allowed, can be set."""
+        run_config_reload(MINIMAL_CONFIG)
+
+        RESPONSES: Final[Sequence[str]] = self._run_config_set(
+            config_commands_cog, setting_name, raw_value
+        )
+
+        assert len(RESPONSES) == 1
+        assert f"to `{raw_value}`" in RESPONSES[0]
+        assert config.settings.as_flat_file_mapping()[setting_name] == raw_value
 
 
 class TestRemovingASettingAnOptionalSectionNeeds:
