@@ -156,20 +156,7 @@ class MakeMemberCommandCog(TeXBotBaseCog):
                 member_role, reason=f'{ctx.user} used TeX Bot slash-command: "/make-member"'
             )
 
-            try:
-                await GroupMadeMember.objects.acreate(group_member_id=group_member_id)  # type: ignore[misc]
-            except ValidationError as create_group_made_member_error:
-                error_is_already_exists: bool = (
-                    "hashed_group_member_id" in create_group_made_member_error.message_dict
-                    and any(
-                        "already exists" in error
-                        for error in create_group_made_member_error.message_dict[
-                            "hashed_group_member_id"
-                        ]
-                    )
-                )
-                if not error_is_already_exists:
-                    raise
+            await GroupMadeMember.objects.acreate(group_member_id=group_member_id)  # type: ignore[misc]
 
             await ctx.followup.send(content="Successfully made you a member!", ephemeral=True)
 
