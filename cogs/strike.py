@@ -548,11 +548,29 @@ class ManualModerationCog(BaseStrikeCog):
         if applied_action_user == self.bot.user:
             return
 
+        # NOTE: Discord records the member that triggered AutoMod as the user that applied the action, so the action itself must be checked to identify AutoMod
+        APPLIED_BY_AUTOMOD: Final[bool] = (
+            action == discord.AuditLogAction.auto_moderation_user_communication_disabled
+        )
+        COMMITTEE_SHOULD_CONFIRM: Final[bool] = (
+            APPLIED_BY_AUTOMOD or applied_action_user.bot or applied_action_user == strike_user
+        )
+
+        action_applied_by: str = "you"
+        action_applied_how: str = "manually"
+        if APPLIED_BY_AUTOMOD:
+            action_applied_by = "Discord's AutoMod"
+            action_applied_how = "automatically by AutoMod"
+        elif applied_action_user.bot:
+            action_applied_by = (
+                f"one of your other bots (namely {applied_action_user.mention})"
+            )
+
         fetch_log_channel_error: RuntimeError
         try:
             confirmation_message_channel: discord.DMChannel | discord.TextChannel = (
                 await self.get_confirmation_message_channel(applied_action_user)
-                if applied_action_user != strike_user
+                if not APPLIED_BY_AUTOMOD and applied_action_user != strike_user
                 else await self.bot.fetch_log_channel()
             )
         except RuntimeError as fetch_log_channel_error:
@@ -578,17 +596,12 @@ class ManualModerationCog(BaseStrikeCog):
                     content=(
                         f"""Hi {
                             applied_action_user.display_name
-                            if not applied_action_user.bot
-                            and applied_action_user != strike_user
+                            if not COMMITTEE_SHOULD_CONFIRM
                             else committee_role.mention
                         }, """
-                        f"""I just noticed that {
-                            "you"
-                            if not applied_action_user.bot
-                            else "one of your other bots "
-                            f"(namely {applied_action_user.mention})"
-                        } {FORMATTED_MODERATION_ACTIONS[action]} {strike_user.mention}. """
-                        "Because this moderation action was done manually "
+                        f"I just noticed that {action_applied_by} "
+                        f"{FORMATTED_MODERATION_ACTIONS[action]} {strike_user.mention}. "
+                        f"Because this moderation action was done {action_applied_how} "
                         "(rather than using my `/strike` command), I could not automatically "
                         f"keep track of the moderation action to apply. "
                         f"My records show that {strike_user.mention} previously had 3 strikes."
@@ -611,7 +624,7 @@ class ManualModerationCog(BaseStrikeCog):
                     interaction.type == discord.InteractionType.component  # noqa: CAR180
                     and (
                         (interaction.user == applied_action_user)
-                        if not applied_action_user.bot
+                        if not COMMITTEE_SHOULD_CONFIRM
                         else (committee_role in interaction.user.roles)
                     )
                     and interaction.channel == confirmation_message_channel
@@ -643,7 +656,11 @@ class ManualModerationCog(BaseStrikeCog):
                 await main_guild.ban(
                     strike_user,
                     reason=(
-                        f"**{applied_action_user.display_name} synced moderation action "
+                        f"**{
+                            (
+                                out_of_sync_ban_button_interaction.user or applied_action_user
+                            ).display_name
+                        } synced moderation action "
                         "with number of strikes**"
                     ),
                 )
@@ -671,15 +688,12 @@ class ManualModerationCog(BaseStrikeCog):
                 content=(
                     f"""Hi {
                         applied_action_user.display_name
-                        if not applied_action_user.bot and applied_action_user != strike_user
+                        if not COMMITTEE_SHOULD_CONFIRM
                         else committee_role.mention
                     }, """
-                    f"""I just noticed that {
-                        "you"
-                        if not applied_action_user.bot
-                        else f"one of your other bots (namely {applied_action_user.mention})"
-                    } {FORMATTED_MODERATION_ACTIONS[action]} {strike_user.mention}. """
-                    "Because this moderation action was done manually "
+                    f"I just noticed that {action_applied_by} "
+                    f"{FORMATTED_MODERATION_ACTIONS[action]} {strike_user.mention}. "
+                    f"Because this moderation action was done {action_applied_how} "
                     "(rather than using my `/strike` command), I could not automatically "
                     f"keep track of the correct moderation action to apply. "
                     f"Would you like me to increase {strike_user.mention}'s strikes "
@@ -701,7 +715,7 @@ class ManualModerationCog(BaseStrikeCog):
                 interaction.type == discord.InteractionType.component  # noqa: CAR180
                 and (
                     (interaction.user == applied_action_user)
-                    if not applied_action_user.bot
+                    if not COMMITTEE_SHOULD_CONFIRM
                     else (committee_role in interaction.user.roles)
                 )
                 and interaction.channel == confirmation_message_channel
