@@ -39,7 +39,8 @@ def plot_bar_chart(
     extra_text: str = "",
 ) -> discord.File:
     """Generate an image of a plot bar chart from the given data and format variables."""
-    matplotlib.pyplot.style.use("cyberpunk")
+    matplotlib.pyplot.style.core = matplotlib.pyplot.style  # type: ignore[attr-defined]
+    matplotlib.pyplot.style.use("mplcyberpunk.data.cyberpunk")
 
     max_data_value: int = max(data.values()) + 1
 
