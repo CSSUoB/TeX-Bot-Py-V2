@@ -13,7 +13,6 @@ lazy import contextlib
 lazy import datetime
 lazy import random
 lazy import textwrap
-lazy import time
 lazy from collections import defaultdict
 lazy from collections.abc import Collection, Iterable, Mapping, Sequence
 lazy from collections.abc import Set as AbstractSet
@@ -136,15 +135,7 @@ class CommitteeActionsTrackingBaseCog(TeXBotBaseCog):
     ) -> Mapping[discord.Member | discord.User, Collection[AssignedCommitteeAction]]:
         """Get the actions for one or more given users, filtered by one or more statuses."""
         if isinstance(action_user, (discord.User, discord.Member)):
-            user_actions: Collection[AssignedCommitteeAction] = [
-                action
-                async for action in AssignedCommitteeAction.objects.filter(
-                    raw_status__in=(status_item.value for status_item in status),
-                    discord_member__discord_id=int(action_user.id),
-                )
-            ]
-
-            return {action_user: user_actions} if user_actions else {}
+            action_user = (action_user,)
 
         return {
             user: actions
@@ -168,7 +159,7 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
     def __init__(self, bot: TeXBot) -> None:
         """Start all task managers when this cog is initialised."""
         if settings["SEND_COMMITTEE_ACTIONS_REMINDERS"]:
-            _ = self.send_committee_actions_reminders_task.start()
+            _ = self.send_committee_actions_reminders.start()
 
         super().__init__(bot)
 
@@ -179,11 +170,11 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
 
         This may be run dynamically or when the bot closes.
         """
-        self.send_committee_actions_reminders_task.cancel()
+        self.send_committee_actions_reminders.cancel()
 
     @tasks.loop(**settings["COMMITTEE_ACTIONS_REMINDERS_INTERVAL"])
     @capture_guild_does_not_exist_error
-    async def send_committee_actions_reminders_task(self) -> None:
+    async def send_committee_actions_reminders(self) -> None:
         """
         Definition of the background task that sends reminders of committee actions.
 
@@ -208,10 +199,10 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
                 "Committee actions reminders channel could not be found! "
                 "Actions reminders task will not run until next restart."
             )
-            self.send_committee_actions_reminders_task.cancel()
+            self.send_committee_actions_reminders.cancel()
             return
 
-        if self.send_committee_actions_reminders_task.current_loop == 0:
+        if self.send_committee_actions_reminders.current_loop == 0:
             logger.debug("Skipping first run so that restarts do not send extra reminders.")
             return
 
@@ -222,23 +213,12 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
             status=AssignedCommitteeAction.Status.TODO_FILTER,
         )
 
-        interval_seconds: float = datetime.timedelta(
-            **settings["COMMITTEE_ACTIONS_REMINDERS_INTERVAL"]
-        ).total_seconds()
-        next_reminder_unix = int(time.time() + interval_seconds)
-
-        actions_reminder_info_message: str = (
-            f"Wakey wakey committee!\n"
-            "Here are your actions that are in progress, blocked or not started yet.\n"
-            f"I'll remind you again <t:{next_reminder_unix}:R>"
-        )
-
         all_actions_message: str = "\n".join(
             [
                 f"\n{committee_member.mention}, Actions:"
                 f"\n{
                     ', \n'.join(
-                        action.status.emoji + f' {action.description} ({action.status.label})'
+                        f'{action.status.emoji} {action.description} ({action.status.label})'
                         for action in actions
                     )
                 }"
@@ -253,7 +233,19 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
         try:
             chunk: str
             for chunk in textwrap.wrap(
-                text=f"{actions_reminder_info_message}\n{all_actions_message}",
+                text=(
+                    "Wakey wakey committee!\n"
+                    "Here are your actions that are in progress, blocked or not started yet.\n"
+                    f"I'll remind you again {
+                        discord.utils.format_dt(
+                            discord.utils.utcnow()
+                            + datetime.timedelta(
+                                **settings['COMMITTEE_ACTIONS_REMINDERS_INTERVAL']
+                            ),
+                            style='R',
+                        )
+                    }\n{all_actions_message}"
+                ),
                 width=1950,
                 break_long_words=False,
                 replace_whitespace=False,
@@ -269,7 +261,7 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
                 http_exception_error,
             )
 
-    @send_committee_actions_reminders_task.before_loop
+    @send_committee_actions_reminders.before_loop
     async def before_tasks(self) -> None:
         """Pre-execution hook, preventing any tasks from executing before the bot is ready."""
         await self.bot.wait_until_ready()
@@ -359,7 +351,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         return {
             discord.OptionChoice(name=action.description[:100], value=str(action.id))
             async for action in AssignedCommitteeAction.objects.filter(
-                raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER,
+                raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER.values,
                 discord_member__discord_id=interaction_user.id,
             )
         }
@@ -760,11 +752,8 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
                 else ctx.user
             )
         except ValueError:
-            await ctx.respond(
-                content=(
-                    f":warning: No member of the server was found with ID: {action_member_id}."
-                ),
-                ephemeral=True,
+            await self.command_send_error(
+                ctx, message=f"No member of the server was found with ID: {action_member_id}."
             )
             return
 
@@ -789,7 +778,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             user_actions = [
                 action
                 async for action in AssignedCommitteeAction.objects.filter(
-                    raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER,
+                    raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER.values,
                     discord_member__discord_id=action_member.id,
                 )
             ]
@@ -978,7 +967,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         ] = await self._get_actions_grouped_by_member_id(
             filter_query=Q(raw_status=raw_status)
             if raw_status is not None
-            else Q(raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER)
+            else Q(raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER.values)
         )
 
         if not filtered_actions:
@@ -990,7 +979,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             f"\n<@{discord_id}>, Actions:\n"
             f"{
                 ', \n'.join(
-                    action.status.emoji + f' {action.description} ({action.status.label})'
+                    f'{action.status.emoji} {action.description} ({action.status.label})'
                     for action in actions
                 )
             }"

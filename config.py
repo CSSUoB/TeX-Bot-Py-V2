@@ -1107,8 +1107,8 @@ class Settings(abc.ABC):
 
         if not raw_committee_actions_reminders_channel:
             INVALID_COMMITTEE_ACTIONS_REMINDERS_CHANNEL_MESSAGE: Final[str] = (
-                "COMMITTEE_ACTIONS_REMINDERS_CHANNEL must be a valid name"
-                " of a channel in your group's Discord guild."
+                "COMMITTEE_ACTIONS_REMINDERS_CHANNEL must be a valid name "
+                "of a channel in your group's Discord guild."
             )
             raise ImproperlyConfiguredError(
                 INVALID_COMMITTEE_ACTIONS_REMINDERS_CHANNEL_MESSAGE

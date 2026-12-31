@@ -72,7 +72,7 @@ class AssignedCommitteeAction(AsyncBaseModel):
 
         @classproperty
         def TODO_FILTER(cls) -> AssignedCommitteeAction._StatusCollection:  # noqa: N802
-            """A collection of Stats enum items that are considered to be 'to-do' statuses."""
+            """A collection of Status enum items that are considered to be 'to-do' statuses."""
             return AssignedCommitteeAction._StatusCollection(
                 [cls.IN_PROGRESS, cls.BLOCKED, cls.NOT_STARTED]
             )
@@ -92,9 +92,11 @@ class AssignedCommitteeAction(AsyncBaseModel):
                 raise ValueError(NO_STATUSES_GIVEN_MESSAGE)
             return super().__new__(cls, iterable)
 
+        @property
         def values(self) -> Sequence[str]:
             return [status.value for status in self.__iter__()]
 
+        @property
         def emojis(self) -> Sequence[str]:
             return [status.emoji for status in self.__iter__()]
 
