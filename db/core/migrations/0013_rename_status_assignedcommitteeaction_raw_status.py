@@ -6,7 +6,7 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0007_discordmember_alter_discordmemberstrikes_options_and_more_squashed_0011_alter_assignedcommitteeaction_managers_and_more'),
+        ('core', '0012_alter_discordreminder__channel_type'),
     ]
 
     operations = [

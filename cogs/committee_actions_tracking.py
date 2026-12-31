@@ -116,21 +116,27 @@ class CommitteeActionsTrackingBaseCog(TeXBotBaseCog):
             return
 
         await action_board_message.edit(
-            content=f"## Committee Actions Tracking Board\n{
-                '\n'.join(
-                    [
-                        f'\n<@{discord_id}>, Actions:'
-                        f'\n{
-                            ", \n".join(
-                                action.status.emoji
-                                + f" {action.description} ({action.status.label})"
-                                for action in actions
-                            )
-                        }'
-                        for discord_id, actions in all_actions.items()
-                    ],
-                )
-            }"
+            content=textwrap.wrap(
+                text=f"## Committee Actions Tracking Board\n{
+                    '\n'.join(
+                        [
+                            f'\n<@{discord_id}>, Actions:'
+                            f'\n{
+                                ", \n".join(
+                                    action.status.emoji
+                                    + f" {action.description} ({action.status.label})"
+                                    for action in actions
+                                )
+                            }'
+                            for discord_id, actions in all_actions.items()
+                        ],
+                    )
+                }",
+                width=1950,
+                replace_whitespace=False,
+                max_lines=1,
+                placeholder="\n...and more (see `/committee-actions list-all`)",
+            )[0]
         )
 
     async def _create_action(
@@ -311,9 +317,14 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
             logger.info("No actions found for any committee members. No reminders sent.")
             return
 
-        await committee_action_reminders_channel.send(
-            content=f"{actions_reminder_info_message}\n{all_actions_message}",
-        )
+        chunk: str
+        for chunk in textwrap.wrap(
+            text=f"{actions_reminder_info_message}\n{all_actions_message}",
+            width=1950,
+            break_long_words=False,
+            replace_whitespace=False,
+        ):
+            await committee_action_reminders_channel.send(content=chunk)
 
     @send_committee_actions_reminders_task.before_loop
     async def before_tasks(self) -> None:
@@ -413,7 +424,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         return {
             discord.OptionChoice(name=action.description, value=str(action.id))
             async for action in AssignedCommitteeAction.objects.filter(
-                Q(AssignedCommitteeAction.Status.TODO_FILTER),
+                raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER,
                 discord_member__discord_id=interaction_user.id,
             )
         }
@@ -1035,27 +1046,6 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
                 )
             }"
             for discord_id, actions in filtered_actions.items()
-        )
-
-        if len(all_actions_message) < 2000:
-            await ctx.respond(content=all_actions_message)
-            return
-
-        await ctx.respond(
-            content=(
-                "\n".join(
-                    f"\n<@{discord_id}>, Actions:\n"
-                    f"{
-                        ', \n'.join(
-                            action.status.emoji
-                            + f' {action.description} ({action.status.label})'
-                            for action in actions
-                            if action.discord_member.discord_id == discord_id
-                        )
-                    }"
-                    for discord_id, actions in filtered_actions.items()
-                )
-            )
         )
 
         if len(all_actions_message) >= 2000:
