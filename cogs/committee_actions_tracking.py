@@ -8,7 +8,6 @@ __all__: Sequence[str] = (
 )
 
 import logging
-from enum import Enum
 from typing import override
 lazy import contextlib
 lazy import datetime
@@ -43,16 +42,6 @@ lazy from exceptions import (
 lazy from utils import TeXBot, TeXBotApplicationContext, TeXBotAutocompleteContext
 
 logger: Final[Logger] = logging.getLogger("TeX-Bot")
-
-
-class Status(Enum):
-    """Enum class to define the possible statuses of an action."""
-
-    BLOCKED = "BLK"
-    CANCELLED = "CND"
-    COMPLETED = "CMP"
-    IN_PROGRESS = "INP"
-    NOT_STARTED = "NST"
 
 
 class CommitteeActionsTrackingBaseCog(TeXBotBaseCog):
