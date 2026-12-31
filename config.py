@@ -25,7 +25,7 @@ lazy import importlib
 lazy import json
 lazy import os
 lazy import re
-lazy from collections.abc import Iterable, Mapping, Sequence
+lazy from collections.abc import Collection, Mapping, Sequence
 lazy from collections.abc import Set as AbstractSet
 lazy from logging import Logger
 lazy from typing import IO, Any, ClassVar, Final, LiteralString
@@ -462,16 +462,13 @@ class Settings(abc.ABC):
         if "welcome_messages" not in messages_dict:
             raise MessagesJSONFileMissingKeyError(missing_key="welcome_messages")
 
-        WELCOME_MESSAGES_KEY_IS_VALID: Final[bool] = bool(
-            isinstance(messages_dict["welcome_messages"], Iterable)
-            and messages_dict["welcome_messages"]
-        )
-        if not WELCOME_MESSAGES_KEY_IS_VALID:
+        welcome_messages: object = messages_dict["welcome_messages"]
+        if not isinstance(welcome_messages, Collection) or not welcome_messages:
             raise MessagesJSONFileValueError(
-                dict_key="welcome_messages", invalid_value=messages_dict["welcome_messages"]
+                dict_key="welcome_messages", invalid_value=welcome_messages
             )
 
-        cls._settings["WELCOME_MESSAGES"] = set(messages_dict["welcome_messages"])  # type: ignore[call-overload]
+        cls._settings["WELCOME_MESSAGES"] = set(welcome_messages)
 
     @classmethod
     def _setup_roles_messages(cls) -> None:
@@ -482,15 +479,13 @@ class Settings(abc.ABC):
         if "roles_messages" not in messages_dict:
             raise MessagesJSONFileMissingKeyError(missing_key="roles_messages")
 
-        ROLES_MESSAGES_KEY_IS_VALID: Final[bool] = isinstance(
-            messages_dict["roles_messages"], Iterable
-        ) and bool(messages_dict["roles_messages"])
-        if not ROLES_MESSAGES_KEY_IS_VALID:
+        roles_messages: object = messages_dict["roles_messages"]
+        if not isinstance(roles_messages, Collection) or not roles_messages:
             raise MessagesJSONFileValueError(
-                dict_key="roles_messages", invalid_value=messages_dict["roles_messages"]
+                dict_key="roles_messages", invalid_value=roles_messages
             )
 
-        cls._settings["ROLES_MESSAGES"] = set(messages_dict["roles_messages"])  # type: ignore[call-overload]
+        cls._settings["ROLES_MESSAGES"] = set(roles_messages)
 
     @classmethod
     def _setup_organisation_id(cls) -> None:
@@ -606,6 +601,60 @@ class Settings(abc.ABC):
 
         cls._settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_INTERVAL"] = (
             raw_timedelta_auto_su_platform_access_cookie_checking_interval
+        )
+
+    @classmethod
+    def _setup_auto_su_platform_access_cookie_checking_warning_cooldown(cls) -> None:
+        if "AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING" not in cls._settings:
+            INVALID_SETUP_ORDER_MESSAGE: Final[str] = (
+                "Invalid setup order: AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING must be set up "
+                "before AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN "
+                "can be set up."
+            )
+            raise RuntimeError(INVALID_SETUP_ORDER_MESSAGE)
+
+        if not cls._settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING"]:
+            cls._settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN"] = (
+                datetime.timedelta(hours=1)
+            )
+            return
+
+        raw_auto_su_platform_access_cookie_checking_warning_cooldown: re.Match[str] | None = (
+            re.fullmatch(
+                pattern=r"\A(?:(?P<seconds>(?:\d*\.)?\d+)s)?(?:(?P<minutes>(?:\d*\.)?\d+)m)?(?:(?P<hours>(?:\d*\.)?\d+)h)?(?:(?P<days>(?:\d*\.)?\d+)d)?\Z",
+                string=(
+                    os.getenv(
+                        "AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN",
+                        default="1h",
+                    )
+                    .strip()
+                    .lower()
+                    .replace(" ", "")
+                ),
+            )
+        )
+
+        if not raw_auto_su_platform_access_cookie_checking_warning_cooldown or not any(
+            raw_auto_su_platform_access_cookie_checking_warning_cooldown.groupdict().values()
+        ):
+            INVALID_AUTO_SU_PLATFORM_ACCESS_COOKIE_WARNING_COOLDOWN_MESSAGE: Final[str] = (
+                "AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN must contain "
+                "the cooldown in any combination of seconds, minutes, hours or days."
+            )
+            raise ImproperlyConfiguredError(
+                INVALID_AUTO_SU_PLATFORM_ACCESS_COOKIE_WARNING_COOLDOWN_MESSAGE
+            )
+
+        cls._settings["AUTO_SU_PLATFORM_ACCESS_COOKIE_CHECKING_WARNING_COOLDOWN"] = (
+            datetime.timedelta(
+                **{
+                    key: float(value)
+                    for key, value in (
+                        raw_auto_su_platform_access_cookie_checking_warning_cooldown.groupdict().items()
+                    )
+                    if value
+                }
+            )
         )
 
     @classmethod
@@ -1129,6 +1178,7 @@ class Settings(abc.ABC):
             cls._setup_su_platform_access_cookie()
             cls._setup_auto_su_platform_access_cookie_checking()
             cls._setup_auto_su_platform_access_cookie_checking_interval()
+            cls._setup_auto_su_platform_access_cookie_checking_warning_cooldown()
             cls._setup_membership_perks_url()
             cls._setup_purchase_membership_url()
             cls._setup_custom_discord_invite_url()

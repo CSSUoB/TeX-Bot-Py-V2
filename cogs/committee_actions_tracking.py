@@ -423,15 +423,15 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         ctx: TeXBotAutocompleteContext,  # noqa: ARG004
     ) -> AbstractSet[discord.OptionChoice] | AbstractSet[str]:
         """Autocomplete callable that provides the set of possible Status' of actions."""
-        status_options: Sequence[tuple[str, str]] = AssignedCommitteeAction._meta.get_field(
-            "raw_status"
-        ).choices  # type: ignore[assignment]
+        status_options: AbstractSet[discord.OptionChoice] = {
+            discord.OptionChoice(name=str(status.label), value=status.value)
+            for status in AssignedCommitteeAction.Status
+        }
 
         if not status_options:
             logger.error("The autocomplete could not find any action Status'!")
-            return set()
 
-        return {discord.OptionChoice(name=value, value=code) for code, value in status_options}
+        return status_options
 
     @committee_actions.command(
         name="create", description="Adds a new action with the specified description."
@@ -560,6 +560,13 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             logger.debug("An invalid status was provided but did not raise an exception.")
             return
 
+        action_belongs_to_user: bool = str(action.discord_member) == str(ctx.user.id)
+        if not action_belongs_to_user and not await self.bot.check_user_has_committee_role(
+            ctx.user
+        ):
+            await self.command_send_error(ctx, message="You can only change your own actions.")
+            return
+
         await action.aupdate(status=new_status)
 
         logger.debug("Action: %s, status updated to: %s", action, action.status)
@@ -622,6 +629,13 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             await self.command_send_error(
                 ctx, message="Action provided was either not unique or could not be found."
             )
+            return
+
+        action_belongs_to_user: bool = str(action.discord_member) == str(ctx.user.id)
+        if not action_belongs_to_user and not await self.bot.check_user_has_committee_role(
+            ctx.user
+        ):
+            await self.command_send_error(ctx, message="You can only change your own actions.")
             return
 
         old_description: str = action.description
@@ -1096,6 +1110,13 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             await self.command_send_error(
                 ctx, message="Action provided was either not unique or could not be found."
             )
+            return
+
+        action_belongs_to_user: bool = str(action.discord_member) == str(ctx.user.id)
+        if not action_belongs_to_user and not await self.bot.check_user_has_committee_role(
+            ctx.user
+        ):
+            await self.command_send_error(ctx, message="You can only change your own actions.")
             return
 
         action_description: str = action.description
