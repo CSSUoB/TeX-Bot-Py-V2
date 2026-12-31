@@ -87,7 +87,7 @@ class AssignedCommitteeAction(AsyncBaseModel):
             iterable = list(iterable)
             if not iterable:
                 NO_STATUSES_GIVEN_MESSAGE: Final[str] = (
-                    f"Cannot instantiate {type(Self).__name__} with no 'statuses'."
+                    f"Cannot instantiate {cls.__name__} with no 'statuses'."
                 )
                 raise ValueError(NO_STATUSES_GIVEN_MESSAGE)
             return super().__new__(cls, iterable)

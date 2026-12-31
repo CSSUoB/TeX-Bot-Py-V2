@@ -375,22 +375,12 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         ctx: TeXBotAutocompleteContext,
     ) -> AbstractSet[discord.OptionChoice] | AbstractSet[str]:
         """Autocomplete callable that provides a set of users who have actions assigned."""
-        discord_users_with_actions: set[discord.User] = {
-            user
-            async for action in AssignedCommitteeAction.objects.select_related().all()
-            if (
-                user := await ctx.bot.get_or_fetch(
-                    discord.User, int(action.discord_member.discord_id)
-                )
-            )
-        }
-
         return {
-            discord.OptionChoice(
-                name=f"{user.name}",
-                value=str(user.id),
-            )
-            for user in discord_users_with_actions
+            discord.OptionChoice(name=member.name, value=str(member.id))
+            async for discord_member in DiscordMember.objects.filter(
+                assigned_committee_actions__isnull=False
+            ).distinct()
+            if (member := ctx.bot.main_guild.get_member(int(discord_member.discord_id)))
         }
 
     @staticmethod
@@ -827,11 +817,20 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         if action_member_id is not None:
             action_member_id = action_member_id.strip()
 
-        action_member: discord.Member | discord.User = (
-            await self.bot.get_member_from_str_id(action_member_id)
-            if action_member_id
-            else ctx.user
-        )
+        try:
+            action_member: discord.Member | discord.User = (
+                await self.bot.get_member_from_str_id(action_member_id)
+                if action_member_id
+                else ctx.user
+            )
+        except ValueError:
+            await ctx.respond(
+                content=(
+                    f":warning: No member of the server was found with ID: {action_member_id}."
+                ),
+                ephemeral=True,
+            )
+            return
 
         if action_member != ctx.user and not await self.bot.check_user_has_committee_role(
             ctx.user
@@ -1050,7 +1049,6 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
                 ', \n'.join(
                     action.status.emoji + f' {action.description} ({action.status.label})'
                     for action in actions
-                    if action.discord_member.discord_id == discord_id
                 )
             }"
             for discord_id, actions in filtered_actions.items()
