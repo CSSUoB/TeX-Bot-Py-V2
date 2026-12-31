@@ -113,6 +113,9 @@ class CommitteeActionsTrackingBaseCog(TeXBotBaseCog):
         logger.debug(all_actions)
 
         if not all_actions:
+            await action_board_message.edit(
+                content="## Committee Actions Tracking Board\n\nNo outstanding actions."
+            )
             return
 
         await action_board_message.edit(
@@ -201,8 +204,6 @@ class CommitteeActionsTrackingBaseCog(TeXBotBaseCog):
             raise InvalidActionDescriptionError(
                 message=DUPLICATE_ACTION_MESSAGE
             ) from create_action_error
-
-        await self._update_action_board()
 
         return action
 
@@ -497,6 +498,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
 
         try:
             await self._create_action(ctx, action_user, action_description)
+            await self._update_action_board()
             await ctx.respond(
                 content=f"Action `{action_description}` created for: {action_user.mention}"
             )
@@ -698,6 +700,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             await self._create_action(
                 ctx, action_user=action_user, description=action_description
             )
+            await self._update_action_board()
             await ctx.respond(
                 content=f"Action `{action_description}` created for: {action_user.mention}"
             )
@@ -736,6 +739,8 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             await ctx.respond(content="No committee members were found! Command aborted.")
             return
 
+        await ctx.defer()
+
         success_members: list[discord.Member] = []
         failed_members: str = ""
 
@@ -751,6 +756,8 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
                 InvalidActionTargetError,
             ) as creation_failed_error:
                 failed_members += creation_failed_error.message + "\n"
+
+        await self._update_action_board()
 
         response_message: str = ""
 
@@ -992,6 +999,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             )
             if new_action:
                 await action_to_reassign.adelete()
+                await self._update_action_board()
                 await ctx.respond(
                     content=(
                         f"Action `{new_action.description}` successfully "
@@ -1152,6 +1160,7 @@ class CommitteeActionsTrackingContextCommandCog(CommitteeActionsTrackingBaseCog)
             await self._create_action(
                 ctx, action_user=actioned_message_user, description=actioned_message_text
             )
+            await self._update_action_board()
             await ctx.respond(
                 content=(
                     f"Action `{actioned_message_text}` created "
