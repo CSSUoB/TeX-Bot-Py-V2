@@ -926,6 +926,13 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
 
     @committee_actions.command(name="list-all", description="List all current actions.")
     @discord.option(
+        name="ping",
+        description="Triggers whether the message pings users or not.",
+        input_type=bool,
+        default=False,
+        required=False,
+    )
+    @discord.option(
         name="status-filter",
         description="The filter to apply to the status of actions.",
         input_type=str,
@@ -939,13 +946,14 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
     async def list_all_actions(
         self,
         ctx: TeXBotApplicationContext,
+        ping: bool,  # noqa: FBT001
         raw_status: str | None,
     ) -> None:
         """List all actions."""
         filtered_actions: Mapping[
             str, Collection[AssignedCommitteeAction]
         ] = await self._get_actions_grouped_by_member_id(
-            filter_query=Q(raw_status=AssignedCommitteeAction.Status(value=raw_status).value)
+            filter_query=Q(raw_status=raw_status)
             if raw_status is not None
             else Q(raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER)
         )
@@ -976,10 +984,15 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
                     break_long_words=False,
                     fix_sentence_endings=True,
                 ):
-                    await ctx.respond(content=sub_chunk)
+                    await ctx.respond(
+                        content=sub_chunk,
+                        allowed_mentions=discord.AllowedMentions(users=ping),
+                    )
             return
 
-        await ctx.respond(content=all_actions_message)
+        await ctx.respond(
+            content=all_actions_message, allowed_mentions=discord.AllowedMentions(users=ping)
+        )
 
     @committee_actions.command(
         name="delete", description="Deletes the specified action from the database completely."
