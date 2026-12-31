@@ -64,8 +64,8 @@ class SelectColourRoleCommandCog(TeXBotBaseCog):
         required=True,
         parameter_name="str_role_id",
     )
-    @CommandChecks.check_interaction_user_in_main_guild
     @CommandChecks.check_interaction_user_has_member_role
+    @CommandChecks.check_interaction_user_in_main_guild
     async def select_colour_role(
         self, ctx: TeXBotApplicationContext, str_role_id: str
     ) -> None:
