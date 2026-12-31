@@ -16,7 +16,6 @@ lazy from typing import Final
 
 import discord
 from discord.ui import Modal, View
-lazy from django.core.exceptions import ValidationError
 
 from config import settings
 from utils import CommandChecks, TeXBotBaseCog
@@ -125,20 +124,7 @@ class MakeMemberBaseCog(TeXBotBaseCog):
             member_role, reason=f"{discord_member} used TeX-Bot to become a member"
         )
 
-        try:
-            await GroupMadeMember.objects.acreate(group_member_id=raw_group_member_id)  # type: ignore[misc]
-        except ValidationError as create_group_made_member_error:
-            error_is_already_exists: bool = (
-                "hashed_group_member_id" in create_group_made_member_error.message_dict
-                and any(
-                    "already exists" in error
-                    for error in create_group_made_member_error.message_dict[
-                        "hashed_group_member_id"
-                    ]
-                )
-            )
-            if not error_is_already_exists:
-                raise
+        await GroupMadeMember.objects.acreate(group_member_id=group_member_id)  # type: ignore[misc]
 
         try:
             guest_role: discord.Role = await self.bot.guest_role
