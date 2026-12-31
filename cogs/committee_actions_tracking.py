@@ -204,6 +204,10 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
             self.send_committee_actions_reminders_task.cancel()
             return
 
+        if self.send_committee_actions_reminders_task.current_loop == 0:
+            logger.debug("Skipping first run so that restarts do not send extra reminders.")
+            return
+
         all_actions: Mapping[
             discord.Member | discord.User, Collection[AssignedCommitteeAction]
         ] = await self.get_user_actions(
