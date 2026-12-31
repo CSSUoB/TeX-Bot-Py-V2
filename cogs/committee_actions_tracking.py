@@ -3,20 +3,24 @@
 __all__: Sequence[str] = (
     "CommitteeActionsTrackingBaseCog",
     "CommitteeActionsTrackingContextCommandCog",
+    "CommitteeActionsTrackingRemindersTaskCog",
     "CommitteeActionsTrackingSlashCommandsCog",
 )
 
 import logging
-from enum import Enum
+from typing import override
 lazy import contextlib
+lazy import datetime
 lazy import random
 lazy import textwrap
-lazy from collections.abc import Sequence
+lazy from collections import defaultdict
+lazy from collections.abc import Collection, Iterable, Mapping, Sequence
 lazy from collections.abc import Set as AbstractSet
 lazy from logging import Logger
 lazy from typing import Final
 
 import discord
+from discord.ext import tasks
 lazy from django.core.exceptions import (
     MultipleObjectsReturned,
     ObjectDoesNotExist,
@@ -24,7 +28,9 @@ lazy from django.core.exceptions import (
 )
 lazy from django.db.models import Q
 
+from config import settings
 from utils import CommandChecks, TeXBotBaseCog
+from utils.error_capture_decorators import capture_guild_does_not_exist_error
 lazy from db.core.models import AssignedCommitteeAction, DiscordMember
 lazy from exceptions import (
     CommitteeElectRoleDoesNotExistError,
@@ -32,23 +38,29 @@ lazy from exceptions import (
     InvalidActionDescriptionError,
     InvalidActionTargetError,
 )
-lazy from utils import TeXBotApplicationContext, TeXBotAutocompleteContext
+lazy from utils import TeXBot, TeXBotApplicationContext, TeXBotAutocompleteContext
 
 logger: Final[Logger] = logging.getLogger("TeX-Bot")
 
 
-class Status(Enum):
-    """Enum class to define the possible statuses of an action."""
-
-    BLOCKED = "BLK"
-    CANCELLED = "CND"
-    COMPLETED = "CMP"
-    IN_PROGRESS = "INP"
-    NOT_STARTED = "NST"
-
-
 class CommitteeActionsTrackingBaseCog(TeXBotBaseCog):
     """Base cog class that defines methods for committee actions tracking."""
+
+    @classmethod
+    async def _get_actions_grouped_by_member_id(
+        cls, filter_query: Q | None = None
+    ) -> Mapping[str, Collection[AssignedCommitteeAction]]:
+        grouped_actions: dict[str, list[AssignedCommitteeAction]] = defaultdict(list)
+        if filter_query is None:
+            filter_query = Q()
+
+        action: AssignedCommitteeAction
+        async for action in AssignedCommitteeAction.objects.select_related(
+            "discord_member"
+        ).filter(filter_query):
+            grouped_actions[action.discord_member.discord_id].append(action)
+
+        return grouped_actions
 
     async def _create_action(
         self, ctx: TeXBotApplicationContext, action_user: discord.Member, description: str
@@ -112,7 +124,147 @@ class CommitteeActionsTrackingBaseCog(TeXBotBaseCog):
             raise InvalidActionDescriptionError(
                 message=DUPLICATE_ACTION_MESSAGE
             ) from create_action_error
+
         return action
+
+    @classmethod
+    async def get_user_actions(
+        cls,
+        action_user: discord.Member | discord.User | Iterable[discord.Member | discord.User],
+        status: Iterable[AssignedCommitteeAction.Status],
+    ) -> Mapping[discord.Member | discord.User, Collection[AssignedCommitteeAction]]:
+        """Get the actions for one or more given users, filtered by one or more statuses."""
+        if isinstance(action_user, (discord.User, discord.Member)):
+            action_user = (action_user,)
+
+        return {
+            user: actions
+            for user in action_user
+            if (
+                actions := [
+                    action
+                    async for action in AssignedCommitteeAction.objects.filter(
+                        discord_member__discord_id=user.id,
+                        raw_status__in=(status_item.value for status_item in status),
+                    )
+                ]
+            )
+        }
+
+
+class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
+    """Cog class that defines sending committee-actions tracking reminders."""
+
+    @override
+    def __init__(self, bot: TeXBot) -> None:
+        """Start all task managers when this cog is initialised."""
+        if settings["SEND_COMMITTEE_ACTIONS_REMINDERS"]:
+            _ = self.send_committee_actions_reminders.start()
+
+        super().__init__(bot)
+
+    @override
+    def cog_unload(self) -> None:
+        """
+        Unload-hook that ends all running tasks whenever the tasks cog is unloaded.
+
+        This may be run dynamically or when the bot closes.
+        """
+        self.send_committee_actions_reminders.cancel()
+
+    @tasks.loop(**settings["COMMITTEE_ACTIONS_REMINDERS_INTERVAL"])
+    @capture_guild_does_not_exist_error
+    async def send_committee_actions_reminders(self) -> None:
+        """
+        Definition of the background task that sends reminders of committee actions.
+
+        The task will run every interval specified in the settings and will send reminders
+        to all committee members who have actions that are in progress, blocked or not started.
+        """
+        try:
+            committee_role: discord.Role = await self.bot.committee_role
+        except CommitteeRoleDoesNotExistError:
+            logger.warning(
+                "Committee role could not be found! No committee actions reminders were sent."
+            )
+            return
+
+        committee_action_reminders_channel: discord.TextChannel | None = discord.utils.get(
+            self.bot.main_guild.text_channels,
+            name=settings["COMMITTEE_ACTIONS_REMINDERS_CHANNEL"],
+        )
+
+        if not committee_action_reminders_channel:
+            logger.warning(
+                "Committee actions reminders channel could not be found! "
+                "Actions reminders task will not run until next restart."
+            )
+            self.send_committee_actions_reminders.cancel()
+            return
+
+        if self.send_committee_actions_reminders.current_loop == 0:
+            logger.debug("Skipping first run so that restarts do not send extra reminders.")
+            return
+
+        all_actions: Mapping[
+            discord.Member | discord.User, Collection[AssignedCommitteeAction]
+        ] = await self.get_user_actions(
+            action_user=committee_role.members,
+            status=AssignedCommitteeAction.Status.TODO_FILTER,
+        )
+
+        all_actions_message: str = "\n".join(
+            [
+                f"\n{committee_member.mention}, Actions:"
+                f"\n{
+                    ', \n'.join(
+                        f'{action.status.emoji} {action.description} ({action.status.label})'
+                        for action in actions
+                    )
+                }"
+                for committee_member, actions in all_actions.items()
+            ],
+        )
+
+        if not all_actions_message:
+            logger.info("No actions found for any committee members. No reminders sent.")
+            return
+
+        try:
+            chunk: str
+            for chunk in textwrap.wrap(
+                text=(
+                    "Wakey wakey committee!\n"
+                    "Here are your actions that are in progress, blocked or not started yet.\n"
+                    f"I'll remind you again {
+                        discord.utils.format_dt(
+                            discord.utils.utcnow()
+                            + datetime.timedelta(
+                                **settings['COMMITTEE_ACTIONS_REMINDERS_INTERVAL']
+                            ),
+                            style='R',
+                        )
+                    }\n{all_actions_message}"
+                ),
+                width=1950,
+                break_long_words=False,
+                replace_whitespace=False,
+            ):
+                await committee_action_reminders_channel.send(
+                    content=chunk,
+                    allowed_mentions=discord.AllowedMentions(everyone=False, roles=False),
+                )
+        except discord.HTTPException as http_exception_error:
+            logger.warning(
+                'Failed to send committee actions reminders in "%s" channel: %s',
+                committee_action_reminders_channel.name,
+                http_exception_error,
+            )
+
+    @send_committee_actions_reminders.before_loop
+    async def before_tasks(self) -> None:
+        """Pre-execution hook, preventing any tasks from executing before the bot is ready."""
+        await self.bot.wait_until_ready()
 
 
 class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
@@ -153,6 +305,21 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         }
 
     @staticmethod
+    async def autocomplete_get_users_with_actions(
+        ctx: TeXBotAutocompleteContext,
+    ) -> AbstractSet[discord.OptionChoice] | AbstractSet[str]:
+        """Autocomplete callable that provides a set of users who have actions assigned."""
+        return {
+            discord.OptionChoice(
+                name=f"{member.display_name} ({member.global_name})", value=str(member.id)
+            )
+            async for discord_member in DiscordMember.objects.filter(
+                assigned_committee_actions__isnull=False
+            ).distinct()
+            if (member := ctx.bot.main_guild.get_member(int(discord_member.discord_id)))
+        }
+
+    @staticmethod
     async def autocomplete_get_user_action_ids(
         ctx: TeXBotAutocompleteContext,
     ) -> AbstractSet[discord.OptionChoice] | AbstractSet[str]:
@@ -176,19 +343,15 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         if admin_role and admin_role in interaction_user.roles:
             return {
                 discord.OptionChoice(
-                    name=f"{action.description} ({action.status})", value=str(action.id)
+                    name=f"{action.description[:90]} ({action.status})", value=str(action.id)
                 )
                 async for action in AssignedCommitteeAction.objects.select_related().all()
             }
 
         return {
-            discord.OptionChoice(name=action.description, value=str(action.id))
+            discord.OptionChoice(name=action.description[:100], value=str(action.id))
             async for action in AssignedCommitteeAction.objects.filter(
-                (
-                    Q(status=Status.IN_PROGRESS.value)
-                    | Q(status=Status.BLOCKED.value)
-                    | Q(status=Status.NOT_STARTED.value)
-                ),
+                raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER.values,
                 discord_member__discord_id=interaction_user.id,
             )
         }
@@ -344,6 +507,8 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
 
         await action.aupdate(status=new_status)
 
+        logger.debug("Action: %s, status updated to: %s", action, action.status)
+
         await ctx.respond(
             content=f"Status for action`{action.description}` updated to `{action.status}`",
             ephemeral=True,
@@ -494,6 +659,8 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             await ctx.respond(content="No committee members were found! Command aborted.")
             return
 
+        await ctx.defer()
+
         success_members: list[discord.Member] = []
         failed_members: str = ""
 
@@ -539,7 +706,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         name="user",
         description="The user to list actions for.",
         input_type=str,
-        autocomplete=discord.utils.basic_autocomplete(autocomplete_get_committee_members),
+        autocomplete=discord.utils.basic_autocomplete(autocomplete_get_users_with_actions),
         required=False,
         default=None,
         parameter_name="action_member_id",
@@ -558,14 +725,14 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         autocomplete=discord.utils.basic_autocomplete(autocomplete_get_action_status),
         required=False,
         default=None,
-        parameter_name="status",
+        parameter_name="raw_status",
     )
     async def list_user_actions(  # NOTE: Committee role check is not present because non-committee can have actions, and need to be able to list their own actions.
         self,
         ctx: TeXBotApplicationContext,
         action_member_id: str | None,
         ping: bool,  # noqa: FBT001
-        status: str | None,
+        raw_status: str | None,
     ) -> None:
         """
         Definition and callback of the "/list" command.
@@ -578,11 +745,17 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         if action_member_id is not None:
             action_member_id = action_member_id.strip()
 
-        action_member: discord.Member | discord.User = (
-            await self.bot.get_member_from_str_id(action_member_id)
-            if action_member_id
-            else ctx.user
-        )
+        try:
+            action_member: discord.Member | discord.User = (
+                await self.bot.get_member_from_str_id(action_member_id)
+                if action_member_id
+                else ctx.user
+            )
+        except ValueError:
+            await self.command_send_error(
+                ctx, message=f"No member of the server was found with ID: {action_member_id}."
+            )
+            return
 
         if action_member != ctx.user and not await self.bot.check_user_has_committee_role(
             ctx.user
@@ -601,17 +774,11 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             )
             return
 
-        user_actions: list[AssignedCommitteeAction]
-
-        if not status:
+        if not raw_status:
             user_actions = [
                 action
                 async for action in AssignedCommitteeAction.objects.filter(
-                    (
-                        Q(status=Status.IN_PROGRESS.value)
-                        | Q(status=Status.BLOCKED.value)
-                        | Q(status=Status.NOT_STARTED.value)
-                    ),
+                    raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER.values,
                     discord_member__discord_id=action_member.id,
                 )
             ]
@@ -619,7 +786,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             user_actions = [
                 action
                 async for action in AssignedCommitteeAction.objects.filter(
-                    status=status,
+                    raw_status=raw_status,
                     discord_member__discord_id=action_member.id,
                 )
             ]
@@ -627,12 +794,11 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         if not user_actions:
             await ctx.respond(
                 content=(
-                    (
-                        f"User: {action_member.mention if ping else action_member} has no "
-                        "in progress actions."
-                    )
-                    if not status
-                    else "actions matching given filter."
+                    f"User: {action_member.mention if ping else action_member} has no {
+                        'outstanding actions'
+                        if not raw_status
+                        else 'actions matching given filter'
+                    }."
                 )
             )
             return
@@ -642,9 +808,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             f"{action_member.mention if ping else action_member}:"
             f"\n{
                 '\n'.join(
-                    str(action.description)
-                    + f' ({AssignedCommitteeAction.Status(action.status).label})'
-                    for action in user_actions
+                    f'{action.description} ({action.status.label})' for action in user_actions
                 )
             }"
         )
@@ -787,7 +951,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         autocomplete=discord.utils.basic_autocomplete(autocomplete_get_action_status),
         required=False,
         default=None,
-        parameter_name="status",
+        parameter_name="raw_status",
     )
     @CommandChecks.check_interaction_user_has_committee_role
     @CommandChecks.check_interaction_user_in_main_guild
@@ -795,48 +959,31 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         self,
         ctx: TeXBotApplicationContext,
         ping: bool,  # noqa: FBT001
-        status: str | None,
+        raw_status: str | None,
     ) -> None:
-        """List all actions."""  # NOTE: this doesn't actually list *all* actions as it is possible for non-committee to be actioned.
-        committee_role: discord.Role = await self.bot.committee_role
-
-        actions: list[AssignedCommitteeAction] = [
-            action async for action in AssignedCommitteeAction.objects.select_related().all()
-        ]
-
-        desired_status: list[str] = (
-            [status]
-            if status
-            else [Status.NOT_STARTED.value, Status.IN_PROGRESS.value, Status.BLOCKED.value]
+        """List all actions."""
+        filtered_actions: Mapping[
+            str, Collection[AssignedCommitteeAction]
+        ] = await self._get_actions_grouped_by_member_id(
+            filter_query=Q(raw_status=raw_status)
+            if raw_status is not None
+            else Q(raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER.values)
         )
 
-        committee_members: list[discord.Member] = committee_role.members
-
-        committee_actions: dict[discord.Member, list[AssignedCommitteeAction]] = {
-            committee: [
-                action
-                for action in actions
-                if str(action.discord_member) == str(committee.id)
-                and action.status in desired_status
-            ]
-            for committee in committee_members
-        }
-
-        filtered_committee_actions = {
-            committee: actions for committee, actions in committee_actions.items() if actions
-        }
-
-        if not filtered_committee_actions:
+        if not filtered_actions:
             await ctx.respond(content="No one has any actions that match the request!")
-            logger.debug("No actions found with the status filter: %s", status)
+            logger.debug("No actions found with the status filter: %s", raw_status)
             return
 
         all_actions_message: str = "\n".join(
-            [
-                f"\n{committee.mention if ping else committee}, Actions:"
-                f"\n{', \n'.join(str(action.description) + f' ({AssignedCommitteeAction.Status(action.status).label})' for action in actions)}"  # noqa: E501
-                for committee, actions in filtered_committee_actions.items()
-            ],
+            f"\n<@{discord_id}>, Actions:\n"
+            f"{
+                ', \n'.join(
+                    f'{action.status.emoji} {action.description} ({action.status.label})'
+                    for action in actions
+                )
+            }"
+            for discord_id, actions in filtered_actions.items()
         )
 
         if len(all_actions_message) >= 2000:
@@ -849,10 +996,15 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
                     break_long_words=False,
                     fix_sentence_endings=True,
                 ):
-                    await ctx.respond(content=sub_chunk)
+                    await ctx.respond(
+                        content=sub_chunk,
+                        allowed_mentions=discord.AllowedMentions(users=ping),
+                    )
             return
 
-        await ctx.respond(content=all_actions_message)
+        await ctx.respond(
+            content=all_actions_message, allowed_mentions=discord.AllowedMentions(users=ping)
+        )
 
     @committee_actions.command(
         name="delete", description="Deletes the specified action from the database completely."
