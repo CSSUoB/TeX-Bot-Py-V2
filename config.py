@@ -1119,49 +1119,6 @@ class Settings(abc.ABC):
         )
 
     @classmethod
-    def _setup_display_committee_actions_board(cls) -> None:
-        raw_display_committee_actions_board: str = (
-            os.getenv("DISPLAY_COMMITTEE_ACTIONS_BOARD", "True").strip().lower()
-        )
-
-        if raw_display_committee_actions_board not in TRUE_VALUES | FALSE_VALUES:
-            INVALID_DISPLAY_COMMITTEE_ACTIONS_BOARD_MESSAGE: Final[str] = (
-                "DISPLAY_COMMITTEE_ACTIONS_BOARD must be a boolean value."
-            )
-            raise ImproperlyConfiguredError(INVALID_DISPLAY_COMMITTEE_ACTIONS_BOARD_MESSAGE)
-
-        cls._settings["DISPLAY_COMMITTEE_ACTIONS_BOARD"] = (
-            raw_display_committee_actions_board in TRUE_VALUES
-        )
-
-    @classmethod
-    def _setup_committee_actions_board_channel(cls) -> None:
-        if "DISPLAY_COMMITTEE_ACTIONS_BOARD" not in cls._settings:
-            INVALID_SETUP_ORDER_MESSAGE: Final[str] = (
-                "Invalid setup order: DISPLAY_COMMITTEE_ACTIONS_BOARD must be set up "
-                "before COMMITTEE_ACTIONS_BOARD_CHANNEL can be set up."
-            )
-            raise RuntimeError(INVALID_SETUP_ORDER_MESSAGE)
-
-        raw_committee_actions_board_channel: str = (
-            os.getenv(
-                "COMMITTEE_ACTIONS_BOARD_CHANNEL",
-                "committee-actions-board",
-            )
-            .strip()
-            .lower()
-        )
-
-        if not raw_committee_actions_board_channel:
-            INVALID_COMMITTEE_ACTIONS_BOARD_CHANNEL_MESSAGE: Final[str] = (
-                "COMMITTEE_ACTIONS_BOARD_CHANNEL must be a valid name "
-                "of a channel in your group's Discord guild."
-            )
-            raise ImproperlyConfiguredError(INVALID_COMMITTEE_ACTIONS_BOARD_CHANNEL_MESSAGE)
-
-        cls._settings["COMMITTEE_ACTIONS_BOARD_CHANNEL"] = raw_committee_actions_board_channel
-
-    @classmethod
     def _setup_env_variables(cls) -> None:
         """
         Load environment values into the settings dictionary.
@@ -1209,8 +1166,6 @@ class Settings(abc.ABC):
             cls._setup_auto_add_committee_to_threads()
             cls._setup_send_committee_actions_reminders()
             cls._setup_committee_actions_reminders_channel()
-            cls._setup_display_committee_actions_board()
-            cls._setup_committee_actions_board_channel()
             cls._setup_committee_actions_reminders_interval()
         except ImproperlyConfiguredError as improper_config_error:
             webhook_config_logger.error(improper_config_error.message)  # noqa: TRY400

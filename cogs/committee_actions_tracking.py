@@ -63,74 +63,6 @@ class CommitteeActionsTrackingBaseCog(TeXBotBaseCog):
 
         return grouped_actions
 
-    async def _update_action_board(self) -> None:
-        """
-        Update the action board message with the current actions.
-
-        This method should be called after any action is created, updated or deleted.
-        """
-        if not settings["DISPLAY_COMMITTEE_ACTIONS_BOARD"]:
-            return
-
-        action_board_channel: discord.TextChannel | None = discord.utils.get(
-            self.bot.main_guild.text_channels,
-            name=settings["COMMITTEE_ACTIONS_BOARD_CHANNEL"],
-        )
-
-        if not action_board_channel:
-            logger.warning(
-                "Action board channel could not be found so "
-                "the action board will not be updated."
-            )
-            return
-
-        action_board_message: discord.Message | None = None
-        with contextlib.suppress(discord.errors.NoMoreItems):
-            action_board_message = await action_board_channel.history(limit=1).next()
-
-        if not action_board_message or action_board_message.author != self.bot.user:
-            action_board_message = await action_board_channel.send(
-                content="## Committee Actions Tracking Board\n"
-            )
-
-        all_actions: Mapping[
-            str, Collection[AssignedCommitteeAction]
-        ] = await self._get_actions_grouped_by_member_id(
-            filter_query=Q(raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER)
-        )
-
-        logger.debug(all_actions)
-
-        if not all_actions:
-            await action_board_message.edit(
-                content="## Committee Actions Tracking Board\n\nNo outstanding actions."
-            )
-            return
-
-        await action_board_message.edit(
-            content=textwrap.wrap(
-                text=f"## Committee Actions Tracking Board\n{
-                    '\n'.join(
-                        [
-                            f'\n<@{discord_id}>, Actions:'
-                            f'\n{
-                                ", \n".join(
-                                    action.status.emoji
-                                    + f" {action.description} ({action.status.label})"
-                                    for action in actions
-                                )
-                            }'
-                            for discord_id, actions in all_actions.items()
-                        ],
-                    )
-                }",
-                width=1950,
-                replace_whitespace=False,
-                max_lines=1,
-                placeholder="\n...and more (see `/committee-actions list-all`)",
-            )[0]
-        )
-
     async def _create_action(
         self, ctx: TeXBotApplicationContext, action_user: discord.Member, description: str
     ) -> AssignedCommitteeAction | None:
@@ -477,7 +409,6 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
 
         try:
             await self._create_action(ctx, action_user, action_description)
-            await self._update_action_board()
             await ctx.respond(
                 content=f"Action `{action_description}` created for: {action_user.mention}"
             )
@@ -563,8 +494,6 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
 
         logger.debug("Action: %s, status updated to: %s", action, action.status)
 
-        await self._update_action_board()
-
         await ctx.respond(
             content=f"Status for action`{action.description}` updated to `{action.status}`",
             ephemeral=True,
@@ -634,8 +563,6 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
 
         await action.aupdate(description=new_description)
 
-        await self._update_action_board()
-
         await ctx.respond(
             content=f"Action `{old_description}` updated to `{action.description}`!"
         )
@@ -679,7 +606,6 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             await self._create_action(
                 ctx, action_user=action_user, description=action_description
             )
-            await self._update_action_board()
             await ctx.respond(
                 content=f"Action `{action_description}` created for: {action_user.mention}"
             )
@@ -735,8 +661,6 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
                 InvalidActionTargetError,
             ) as creation_failed_error:
                 failed_members += creation_failed_error.message + "\n"
-
-        await self._update_action_board()
 
         response_message: str = ""
 
@@ -987,7 +911,6 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             )
             if new_action:
                 await action_to_reassign.adelete()
-                await self._update_action_board()
                 await ctx.respond(
                     content=(
                         f"Action `{new_action.description}` successfully "
@@ -1108,8 +1031,6 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
 
         await action.adelete()
 
-        await self._update_action_board()
-
         await ctx.respond(content=f"Action `{action_description}` successfully deleted.")
 
 
@@ -1147,7 +1068,6 @@ class CommitteeActionsTrackingContextCommandCog(CommitteeActionsTrackingBaseCog)
             await self._create_action(
                 ctx, action_user=actioned_message_user, description=actioned_message_text
             )
-            await self._update_action_board()
             await ctx.respond(
                 content=(
                     f"Action `{actioned_message_text}` created "

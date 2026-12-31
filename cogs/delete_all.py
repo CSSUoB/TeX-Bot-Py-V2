@@ -6,7 +6,7 @@ lazy from collections.abc import Sequence
 
 import discord
 
-from utils import CommandChecks
+from utils import CommandChecks, TeXBotBaseCog
 lazy from db.core.models import (
     AssignedCommitteeAction,
     DiscordMemberStrikes,
@@ -17,10 +17,8 @@ lazy from db.core.models import (
 lazy from db.core.models.utils import AsyncBaseModel
 lazy from utils import TeXBotApplicationContext
 
-from .committee_actions_tracking import CommitteeActionsTrackingBaseCog
 
-
-class DeleteAllCommandsCog(CommitteeActionsTrackingBaseCog):
+class DeleteAllCommandsCog(TeXBotBaseCog):
     """Cog class that defines the "/delete-all" command group and command call-back methods."""
 
     delete_all: discord.SlashCommandGroup = discord.SlashCommandGroup(
@@ -75,7 +73,6 @@ class DeleteAllCommandsCog(CommitteeActionsTrackingBaseCog):
         to delete all `Action` instance objects stored in the database.
         """
         await self._delete_all(ctx, delete_model=AssignedCommitteeAction)
-        await self._update_action_board()
 
     @delete_all.command(
         name="strikes", description="Deletes all the Strikes from the backend database."
