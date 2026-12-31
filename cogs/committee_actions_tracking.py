@@ -190,7 +190,14 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
         The task will run every interval specified in the settings and will send reminders
         to all committee members who have actions that are in progress, blocked or not started.
         """
-        committee_role: discord.Role = await self.bot.committee_role
+        try:
+            committee_role: discord.Role = await self.bot.committee_role
+        except CommitteeRoleDoesNotExistError:
+            logger.warning(
+                "Committee role could not be found! No committee actions reminders were sent."
+            )
+            return
+
         committee_action_reminders_channel: discord.TextChannel | None = discord.utils.get(
             self.bot.main_guild.text_channels,
             name=settings["COMMITTEE_ACTIONS_REMINDERS_CHANNEL"],
@@ -243,16 +250,23 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
             logger.info("No actions found for any committee members. No reminders sent.")
             return
 
-        chunk: str
-        for chunk in textwrap.wrap(
-            text=f"{actions_reminder_info_message}\n{all_actions_message}",
-            width=1950,
-            break_long_words=False,
-            replace_whitespace=False,
-        ):
-            await committee_action_reminders_channel.send(
-                content=chunk,
-                allowed_mentions=discord.AllowedMentions(everyone=False, roles=False),
+        try:
+            chunk: str
+            for chunk in textwrap.wrap(
+                text=f"{actions_reminder_info_message}\n{all_actions_message}",
+                width=1950,
+                break_long_words=False,
+                replace_whitespace=False,
+            ):
+                await committee_action_reminders_channel.send(
+                    content=chunk,
+                    allowed_mentions=discord.AllowedMentions(everyone=False, roles=False),
+                )
+        except discord.HTTPException as http_exception_error:
+            logger.warning(
+                'Failed to send committee actions reminders in "%s" channel: %s',
+                committee_action_reminders_channel.name,
+                http_exception_error,
             )
 
     @send_committee_actions_reminders_task.before_loop
@@ -304,7 +318,9 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
     ) -> AbstractSet[discord.OptionChoice] | AbstractSet[str]:
         """Autocomplete callable that provides a set of users who have actions assigned."""
         return {
-            discord.OptionChoice(name=member.name, value=str(member.id))
+            discord.OptionChoice(
+                name=f"{member.display_name} ({member.global_name})", value=str(member.id)
+            )
             async for discord_member in DiscordMember.objects.filter(
                 assigned_committee_actions__isnull=False
             ).distinct()
