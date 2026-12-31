@@ -267,7 +267,7 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
         Definition of the background task that sends reminders of committee actions.
 
         The task will run every interval specified in the settings and will send reminders
-        to all committee members who have actions that are either in progress or not started.
+        to all committee members who have actions that are in progress, blocked or not started.
         """
         committee_role: discord.Role = await self.bot.committee_role
         committee_action_reminders_channel: discord.TextChannel | None = discord.utils.get(
@@ -297,7 +297,7 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
 
         actions_reminder_info_message: str = (
             f"Wakey wakey committee!\n"
-            "Here are your actions that are either in progress or not started yet.\n"
+            "Here are your actions that are in progress, blocked or not started yet.\n"
             f"I'll remind you again <t:{next_reminder_unix}:R>"
         )
 
@@ -871,7 +871,7 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
             await ctx.respond(
                 content=(
                     f"User: {action_member.mention if ping else action_member} has no {
-                        'in progress actions'
+                        'outstanding actions'
                         if not raw_status
                         else 'actions matching given filter'
                     }."
