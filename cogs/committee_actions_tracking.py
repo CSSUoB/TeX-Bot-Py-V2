@@ -224,7 +224,7 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
 
         all_actions_message: str = "\n".join(
             [
-                f"\n{committee_member}, Actions:"
+                f"\n{committee_member.mention}, Actions:"
                 f"\n{
                     ', \n'.join(
                         action.status.emoji + f' {action.description} ({action.status.label})'
@@ -246,7 +246,10 @@ class CommitteeActionsTrackingRemindersTaskCog(CommitteeActionsTrackingBaseCog):
             break_long_words=False,
             replace_whitespace=False,
         ):
-            await committee_action_reminders_channel.send(content=chunk)
+            await committee_action_reminders_channel.send(
+                content=chunk,
+                allowed_mentions=discord.AllowedMentions(everyone=False, roles=False),
+            )
 
     @send_committee_actions_reminders_task.before_loop
     async def before_tasks(self) -> None:
