@@ -1073,6 +1073,19 @@ class Settings(abc.ABC):
                 if value
             }
 
+            if (
+                datetime.timedelta(
+                    **raw_timedelta_committee_actions_reminders_interval
+                ).total_seconds()
+                <= 3
+            ):
+                TOO_SMALL_COMMITTEE_ACTIONS_REMINDERS_INTERVAL_MESSAGE: Final[str] = (
+                    "COMMITTEE_ACTIONS_REMINDERS_INTERVAL must be longer than 3 seconds."
+                )
+                raise ImproperlyConfiguredError(
+                    TOO_SMALL_COMMITTEE_ACTIONS_REMINDERS_INTERVAL_MESSAGE,
+                )
+
         cls._settings["COMMITTEE_ACTIONS_REMINDERS_INTERVAL"] = (
             raw_timedelta_committee_actions_reminders_interval
         )
