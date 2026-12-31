@@ -416,13 +416,13 @@ class CommitteeActionsTrackingSlashCommandsCog(CommitteeActionsTrackingBaseCog):
         if admin_role and admin_role in interaction_user.roles:
             return {
                 discord.OptionChoice(
-                    name=f"{action.description} ({action.status})", value=str(action.id)
+                    name=f"{action.description[:90]} ({action.status})", value=str(action.id)
                 )
                 async for action in AssignedCommitteeAction.objects.select_related().all()
             }
 
         return {
-            discord.OptionChoice(name=action.description, value=str(action.id))
+            discord.OptionChoice(name=action.description[:100], value=str(action.id))
             async for action in AssignedCommitteeAction.objects.filter(
                 raw_status__in=AssignedCommitteeAction.Status.TODO_FILTER,
                 discord_member__discord_id=interaction_user.id,
